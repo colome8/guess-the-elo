@@ -17,3 +17,6 @@ mlruns/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local tools (e.g. Stockfish binary)
+tools/

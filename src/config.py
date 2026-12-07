@@ -4,6 +4,7 @@ Every tunable value used by the data pipeline lives here so that experiments are
 reproducible and decisions are documented in one place.
 """
 
+import os
 from pathlib import Path
 
 SEED = 42
@@ -12,6 +13,8 @@ SEED = 42
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT_DIR / "data"
 PROCESSED_DIR = DATA_DIR / "processed"
+INTERIM_DIR = DATA_DIR / "interim"
+FIGURES_DIR = ROOT_DIR / "docs" / "figures"
 MODELS_DIR = ROOT_DIR / "models"
 
 # --- Data source (Lichess open database, CC0) ---------------------------------------------------
@@ -62,6 +65,28 @@ RATING_MIN = 600
 RATING_MAX = 2800  # exclusive upper bound of the last bucket
 RATING_BUCKET_SIZE = 100
 QUOTA_PER_STRATUM = 3000  # target games per stratum and month
+
+# --- Engine (Stockfish) -------------------------------------------------------------------------
+# Path to the Stockfish binary; override with the STOCKFISH_PATH environment variable.
+STOCKFISH_PATH = Path(
+    os.environ.get(
+        "STOCKFISH_PATH",
+        ROOT_DIR / "tools" / "stockfish" / "stockfish" / "stockfish-windows-x86-64-universal.exe",
+    )
+)
+ENGINE_HASH_MB = 16
+ENGINE_PROCESSES = max(1, (os.cpu_count() or 2) - 2)  # one single-threaded engine per process
+EVAL_CLIP_CP = 1000  # evaluations are clipped to +-10 pawns before computing move losses
+# Node limits compared in the engine benchmark; the largest is the "ground truth".
+BENCHMARK_NODES = [5_000, 20_000, 100_000]
+BENCHMARK_REFERENCE_NODES = 1_000_000
+BENCHMARK_GAMES_PER_STRATUM = 45  # ~2,000 games in total
+BENCHMARK_REFERENCE_GAMES = 300
+
+# Lichess-style move classification by the drop in winning chances (scale -1..1).
+INACCURACY_THRESHOLD = 0.1
+MISTAKE_THRESHOLD = 0.2
+BLUNDER_THRESHOLD = 0.3
 
 # --- Leakage rules ------------------------------------------------------------------------------
 TARGET_COLUMNS = ["white_elo", "black_elo"]
