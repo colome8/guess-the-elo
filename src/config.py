@@ -82,4 +82,9 @@ FORBIDDEN_COLUMNS = [
     "black_id",
     "rating_bucket",
     "sample_prob",
+    # Whether Lichess has an engine analysis depends strongly on the rating (~8% of games
+    # around 1500 vs. ~90% above 2500), so its presence and values would leak the target.
+    # Engine features are computed with our own Stockfish for every game instead.
+    "has_eval",
+    "evals_cp",
 ]
