@@ -63,4 +63,5 @@ def test_header_reject_reason_missing_values(sample_games):
 
 def test_movetext_reject_reason(sample_games):
     assert movetext_reject_reason(sample_games["synNOCLK"].movetext) == "no_clock"
+    assert movetext_reject_reason(sample_games["synSHORT"].movetext) == "too_short"  # 7 plies
     assert movetext_reject_reason(sample_games["IfpLcmIp"].movetext) is None
