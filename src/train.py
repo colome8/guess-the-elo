@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -57,7 +56,11 @@ def build_model(params: dict) -> Model:
 
 
 def set_seeds(seed: int = config.SEED) -> None:
-    random.seed(seed)
+    """Seed NumPy's global generator (models also get their own seed, e.g. LightGBM's).
+
+    Python's ``random`` module is deliberately left alone: MLflow draws trace and span ids
+    from it, so re-seeding it would give every trace the same id and merge their spans.
+    """
     np.random.seed(seed)
 
 
