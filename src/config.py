@@ -16,6 +16,11 @@ PROCESSED_DIR = DATA_DIR / "processed"
 INTERIM_DIR = DATA_DIR / "interim"
 FIGURES_DIR = ROOT_DIR / "docs" / "figures"
 MODELS_DIR = ROOT_DIR / "models"
+SPLITS_PATH = PROCESSED_DIR / "splits.parquet"
+PREDICTIONS_DIR = DATA_DIR / "predictions"
+CONFIGS_DIR = ROOT_DIR / "configs"
+MLFLOW_TRACKING_URI = f"sqlite:///{(ROOT_DIR / 'mlflow.db').as_posix()}"
+MLFLOW_EXPERIMENT = "guess-the-elo"
 
 # --- Data source (Lichess open database, CC0) ---------------------------------------------------
 LICHESS_URL_TEMPLATE = (
@@ -26,6 +31,7 @@ LICHESS_URL_TEMPLATE = (
 # (time-based split; the player-based split is applied on top of this in Phase 3).
 TRAIN_VAL_MONTHS = ["2026-09", "2026-10"]
 TEST_MONTHS = ["2026-11"]
+VAL_MONTHS = ["2026-10"]  # validation games come from the latest training month
 
 # --- Window sampling ----------------------------------------------------------------------------
 # Lichess files are made of independent zstd frames (~5 MB each), so we can download
@@ -66,6 +72,13 @@ RATING_MAX = 2800  # exclusive upper bound of the last bucket
 RATING_BUCKET_SIZE = 100
 QUOTA_PER_STRATUM = 3000  # target games per stratum and month
 
+# --- Train / validation / test split -------------------------------------------------------------
+# Split by time *and* by player: no player of the test set appears in training or validation,
+# and no validation player appears in training. Players seen in only one period go there at no
+# cost; players seen in several periods are assigned with a deterministic hash of their id.
+SPLIT_TEST_FRACTION = 0.3  # players of the test month who also played earlier -> test
+SPLIT_VAL_FRACTION = 0.3  # remaining players of the validation month -> validation
+
 # --- Engine (Stockfish) -------------------------------------------------------------------------
 # Path to the Stockfish binary; override with the STOCKFISH_PATH environment variable.
 STOCKFISH_PATH = Path(
@@ -92,6 +105,11 @@ BLUNDER_THRESHOLD = 0.3
 
 # --- Leakage rules ------------------------------------------------------------------------------
 TARGET_COLUMNS = ["white_elo", "black_elo"]
+
+# The result and the way the game ended are visible in a game, so they are not leakage, but
+# models are trained without them by default and their value is measured as a separate
+# experiment (they make "who won" too easy to exploit instead of "how well they played").
+OUTCOME_COLUMNS = ["result", "termination"]
 
 # Columns that must never be used as model inputs: the targets themselves, anything derived
 # from the ratings, and player identity (kept only to split the data by player).
