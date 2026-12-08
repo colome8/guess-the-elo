@@ -51,7 +51,9 @@ def fetch_range(url: str, start: int, end: int) -> bytes:
         try:
             response = requests.get(url, headers=headers, timeout=config.HTTP_TIMEOUT_SECONDS)
             if response.status_code != 206:
-                raise requests.HTTPError(f"Expected 206 Partial Content, got {response.status_code}")
+                raise requests.HTTPError(
+                    f"Expected 206 Partial Content, got {response.status_code}"
+                )
             if len(response.content) != end - start + 1:
                 raise requests.HTTPError("Incomplete range response")
             return response.content

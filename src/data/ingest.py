@@ -290,7 +290,8 @@ def main() -> None:
             )
         games, stats = load_month(month_dir)
         logger.info("Month %s -> %s\n%s", month, month_dir, format_report(stats))
-        logger.info("Saved %d games (%.1f%% with %%eval)", len(games), 100 * games["has_eval"].mean())
+        eval_share = 100 * games["has_eval"].mean()
+        logger.info("Saved %d games (%.1f%% with %%eval)", len(games), eval_share)
 
 
 if __name__ == "__main__":
