@@ -114,6 +114,9 @@ LGBM_NUM_THREADS = int(os.environ.get("LGBM_NUM_THREADS", "0"))
 # variant with the game result is only 0.7 MAE points better, and without it the model can
 # also judge unfinished games.
 MAIN_MODEL = "lgbm_engine_tuned"
+# Sequence models read at most this many half-moves per game (99% of the games fit; longer
+# games keep their beginning).
+SEQ_MAX_PLIES = 160
 
 # --- Leakage rules ------------------------------------------------------------------------------
 TARGET_COLUMNS = ["white_elo", "black_elo"]
