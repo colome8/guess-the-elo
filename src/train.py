@@ -34,7 +34,9 @@ from src import config
 from src.data.split import load_split
 from src.evaluate import error_by_bucket, evaluate
 from src.models.baseline import LinearBaseline, MeanBaseline, Model
+from src.models.gru import GruNet
 from src.models.lgbm import LgbmModel
+from src.models.sequence import SequenceModel
 
 BUILDERS: dict[str, Callable[[dict], Model]] = {
     "mean": lambda params: MeanBaseline(),
@@ -44,6 +46,9 @@ BUILDERS: dict[str, Callable[[dict], Model]] = {
         params.get("params"),
         num_boost_round=params.get("num_boost_round", 5000),
         early_stopping_rounds=params.get("early_stopping_rounds", 100),
+    ),
+    "gru": lambda params: SequenceModel(
+        GruNet, params.get("use_engine", True), params.get("net"), params.get("train")
     ),
 }
 
@@ -182,6 +187,10 @@ def main() -> None:
                 trace_id = mlflow.get_last_active_trace_id()
                 print(f"[{name}] run {active_run.info.run_id} | trace {trace_id}", flush=True)
                 log_run(name, params, results)
+                for row in getattr(model, "history_", []):  # learning curves of neural nets
+                    mlflow.log_metrics(
+                        {k: v for k, v in row.items() if k != "epoch"}, step=row["epoch"]
+                    )
             save_predictions(name, results)
             save_model(name, model)
             print(format_results(name, results))

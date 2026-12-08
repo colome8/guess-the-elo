@@ -38,6 +38,8 @@ stored only as anonymous hashes (used later to split the data by player).
 
 ```bash
 pip install -e ".[dev]"
+# Optional, to train the neural networks on an NVIDIA GPU (they also run on CPU):
+pip install torch --index-url https://download.pytorch.org/whl/cu128
 python -m src.data.ingest --month 2026-11 --limit 5000   # smoke test, ~1 minute
 python -m src.data.ingest                                # full run (configured months)
 pytest && ruff check .
