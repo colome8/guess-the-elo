@@ -42,6 +42,7 @@ from src.features.clock import (
     time_spent,
 )
 from src.features.engine import move_losses
+from src.features.engine_eval import ENGINE_COLUMN, attach_engine_evals, load_engine_evals
 
 FEATURES_DIR = config.INTERIM_DIR / "features"
 KEYS = ["game_id", "color"]
@@ -204,15 +205,11 @@ def build_part(games: pl.DataFrame, part: str, evals: pl.DataFrame | None = None
     if part == "engine":
         if evals is None:
             raise ValueError("Engine features need the engine evaluations")
-        # The processed games carry Lichess' own (mostly missing) evaluations under the
-        # same name; ours replace them.
-        games = games.drop("evals_cp", strict=False).join(
-            evals.select("game_id", "evals_cp"), on="game_id"
-        )
+        games = attach_engine_evals(games, evals)
     rows = [
         row
         for game in tqdm(games.iter_rows(named=True), total=games.height, desc=part)
-        for row in game_rows(game, game.get("evals_cp"), part)
+        for row in game_rows(game, game.get(ENGINE_COLUMN), part)
     ]
     return pl.DataFrame(rows, infer_schema_length=None).with_columns(pl.col("color").cast(pl.Int8))
 
@@ -248,8 +245,6 @@ def main() -> None:
         games = games.head(args.limit)
     evals = None
     if args.part == "engine":
-        from src.features.engine_eval import load_engine_evals
-
         evals = load_engine_evals()
         missing = games.height - games.join(evals, on="game_id").height
         if missing:

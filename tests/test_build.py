@@ -55,7 +55,8 @@ def test_rows_mirror_the_opponent(rapid_game):
 
 
 def test_build_part_uses_our_engine_evals(rapid_game):
-    # Processed games already have an ``evals_cp`` column (Lichess' evals, often missing).
+    # Processed games have Lichess' own ``evals_cp`` (often missing, and forbidden as input);
+    # the engine features must use ours, attached as ``engine_cp``.
     n = rapid_game["num_plies"]
     games = pl.DataFrame([rapid_game | {"evals_cp": None}])
     evals = pl.DataFrame({"game_id": [rapid_game["game_id"]], "evals_cp": [[0] * (n + 1)]})

@@ -86,6 +86,21 @@ def load_engine_evals(out_dir: Path = OUTPUT_DIR) -> pl.DataFrame:
     return pl.read_parquet(out_dir / "part_*.parquet")
 
 
+ENGINE_COLUMN = "engine_cp"
+
+
+def attach_engine_evals(games: pl.DataFrame, evals: pl.DataFrame) -> pl.DataFrame:
+    """``games`` with our engine evaluations in ``engine_cp`` (inner join on ``game_id``).
+
+    They have one value per position (``num_plies + 1``) for every game. The name differs
+    on purpose from Lichess' own ``evals_cp``, a forbidden input: whether Lichess analysed
+    a game depends on the players' rating.
+    """
+    return games.join(
+        evals.select("game_id", pl.col("evals_cp").alias(ENGINE_COLUMN)), on="game_id"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--limit", type=int, help="evaluate only the first N games")
