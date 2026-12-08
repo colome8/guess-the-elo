@@ -19,8 +19,12 @@ MODELS_DIR = ROOT_DIR / "models"
 SPLITS_PATH = PROCESSED_DIR / "splits.parquet"
 PREDICTIONS_DIR = DATA_DIR / "predictions"
 CONFIGS_DIR = ROOT_DIR / "configs"
-MLFLOW_TRACKING_URI = f"sqlite:///{(ROOT_DIR / 'mlflow.db').as_posix()}"
-MLFLOW_EXPERIMENT = "guess-the-elo"
+# MLflow tracking server for runs and traces. Start it locally with
+#   mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
+# The standard MLFLOW_TRACKING_URI / MLFLOW_EXPERIMENT_ID environment variables take precedence
+# (e.g. on Colab). The experiment must already exist: it is never created implicitly.
+MLFLOW_TRACKING_URI = os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5000")
+MLFLOW_EXPERIMENT_ID = os.environ.get("MLFLOW_EXPERIMENT_ID", "1")
 
 # --- Data source (Lichess open database, CC0) ---------------------------------------------------
 LICHESS_URL_TEMPLATE = (

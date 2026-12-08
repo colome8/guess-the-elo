@@ -27,6 +27,8 @@ class Model(Protocol):
 
     def predict(self, games: pl.DataFrame) -> pl.DataFrame: ...
 
+    def describe(self) -> dict: ...
+
 
 class MeanBaseline:
     """Mean training rating (and 10th/90th percentiles) per time control."""
@@ -51,6 +53,13 @@ class MeanBaseline:
         stats = np.array([self.stats_[speed] for speed in speeds])  # (n, 3)
         pred, q10, q90 = (np.repeat(stats[:, [i]], 2, axis=1) for i in range(3))
         return predictions_frame(games["game_id"], pred, q10, q90)
+
+    def describe(self) -> dict:
+        """What was learned: mean and 10th/90th percentile rating per time control."""
+        return {
+            speed: dict(zip(("mean", "q10", "q90"), stats, strict=True))
+            for speed, stats in sorted(self.stats_.items())
+        }
 
 
 class LinearBaseline:
@@ -78,3 +87,17 @@ class LinearBaseline:
         return predictions_frame(
             games["game_id"], pred, pred + self.residual_q10_, pred + self.residual_q90_
         )
+
+    def describe(self) -> dict:
+        """What was learned: coefficients per target and residual quantiles."""
+        return {
+            target: {
+                "intercept": float(self.regression_.intercept_[i]),
+                "coefficients": dict(
+                    zip(self.feature_columns, self.regression_.coef_[i].tolist(), strict=True)
+                ),
+                "residual_q10": float(self.residual_q10_[i]),
+                "residual_q90": float(self.residual_q90_[i]),
+            }
+            for i, target in enumerate(("white", "black"))
+        }

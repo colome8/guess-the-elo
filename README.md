@@ -77,6 +77,11 @@ describes a typical Lichess game.
 
 ```bash
 python -m src.data.split                                       # build the split
-python -m src.train --model baseline_mean baseline_linear      # logs to MLflow
-mlflow ui --backend-store-uri sqlite:///mlflow.db              # browse the runs
+mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000   # in another terminal
+python -m src.train --model baseline_mean baseline_linear      # runs + traces to MLflow
 ```
+
+Runs and traces go to `http://localhost:5000`, experiment `1` by default; the standard
+`MLFLOW_TRACKING_URI` and `MLFLOW_EXPERIMENT_ID` environment variables override them. Each
+model produces a trace (`train_model` → `fit`, `evaluate_val`, `evaluate_test`) linked to
+its run, with the learned parameters and the metrics of every step.

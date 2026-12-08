@@ -6,6 +6,12 @@ Usage::
 
 reads ``configs/baseline_mean.yaml``. Model choices are made on the validation metrics; the
 test metrics are logged so that every model is reported on exactly the same test set.
+
+Runs and traces go to the MLflow server and experiment set in ``src/config.py``. Each model
+produces one trace (``train_model`` -> ``fit``, ``evaluate_<split>``) linked to its run, and
+loading the data produces a ``load_splits`` trace. Spans record compact values (sizes,
+learned parameters, metrics) instead of whole DataFrames, which would be large and slow
+to serialize.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ import mlflow
 import numpy as np
 import polars as pl
 import yaml
+from mlflow.entities import SpanType
 
 from src import config
 from src.data.split import load_split
@@ -47,27 +54,53 @@ def set_seeds(seed: int = config.SEED) -> None:
     np.random.seed(seed)
 
 
+def configure_mlflow() -> None:
+    """Use the configured server and an existing experiment (never creates a new one)."""
+    mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
+    mlflow.set_experiment(experiment_id=config.MLFLOW_EXPERIMENT_ID)
+
+
+def load_splits(names: tuple[str, ...] = ("train", "val", "test")) -> dict[str, pl.DataFrame]:
+    """Read the games of every split (traced as file I/O)."""
+    path = config.SPLITS_PATH.relative_to(config.ROOT_DIR).as_posix()
+    with mlflow.start_span(name="load_splits") as span:
+        span.set_inputs({"splits": list(names), "path": path})
+        splits = {name: load_split(name) for name in names}
+        span.set_outputs({name: {"games": games.height} for name, games in splits.items()})
+    return splits
+
+
 def run(name: str, splits: dict[str, pl.DataFrame], params: dict) -> dict[str, dict]:
-    """Fit on ``splits["train"]`` and evaluate on every other split."""
+    """Fit on ``splits["train"]`` and evaluate on every other split (one trace)."""
     set_seeds()
-    model = build_model(params).fit(splits["train"])
-    results = {}
-    for split, games in splits.items():
-        if split == "train":
-            continue
-        predictions = model.predict(games)
-        results[split] = {
-            "metrics": evaluate(predictions, games),
-            "by_bucket": error_by_bucket(predictions, games),
-            "predictions": predictions,
-        }
+    with mlflow.start_span(name="train_model", span_type=SpanType.CHAIN) as root:
+        root.set_inputs(
+            {"config": name, "params": params, "games": {s: g.height for s, g in splits.items()}}
+        )
+        with mlflow.start_span(name="fit") as span:
+            span.set_inputs({"model": params["model"], "train_games": splits["train"].height})
+            model = build_model(params).fit(splits["train"])
+            span.set_outputs(model.describe())
+        results = {}
+        for split, games in splits.items():
+            if split == "train":
+                continue
+            with mlflow.start_span(name=f"evaluate_{split}") as span:
+                span.set_inputs({"split": split, "games": games.height})
+                predictions = model.predict(games)
+                results[split] = {
+                    "metrics": evaluate(predictions, games),
+                    "by_bucket": error_by_bucket(predictions, games),
+                    "predictions": predictions,
+                }
+                span.set_outputs(results[split]["metrics"])
+        root.set_outputs({split: result["metrics"] for split, result in results.items()})
     return results
 
 
-def log_to_mlflow(name: str, params: dict, results: dict[str, dict]) -> None:
-    mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
-    mlflow.set_experiment(config.MLFLOW_EXPERIMENT)
-    with mlflow.start_run(run_name=name), tempfile.TemporaryDirectory() as tmp:
+def log_run(name: str, params: dict, results: dict[str, dict]) -> None:
+    """Log parameters, metrics and per-bucket errors to the active MLflow run."""
+    with tempfile.TemporaryDirectory() as tmp:
         mlflow.log_params({"config": name, **{k: json.dumps(v) for k, v in params.items()}})
         for split, result in results.items():
             mlflow.log_metrics({f"{split}_{k}": v for k, v in result["metrics"].items()})
@@ -101,13 +134,20 @@ def main() -> None:
     parser.add_argument("--model", nargs="+", required=True, help="config names in configs/")
     args = parser.parse_args()
 
-    splits = {split: load_split(split) for split in ("train", "val", "test")}
-    for name in args.model:
-        params = load_config(name)
-        results = run(name, splits, params)
-        log_to_mlflow(name, params, results)
-        save_predictions(name, results)
-        print(format_results(name, results))
+    configure_mlflow()
+    try:
+        splits = load_splits()
+        for name in args.model:
+            params = load_config(name)
+            with mlflow.start_run(run_name=name) as active_run:
+                results = run(name, splits, params)
+                trace_id = mlflow.get_last_active_trace_id()
+                print(f"[{name}] run {active_run.info.run_id} | trace {trace_id}", flush=True)
+                log_run(name, params, results)
+            save_predictions(name, results)
+            print(format_results(name, results))
+    finally:
+        mlflow.flush_trace_async_logging()
 
 
 if __name__ == "__main__":
