@@ -68,17 +68,33 @@ and that no player is shared between sets.
 test set is stratified, so every rating level weighs the same; a population-weighted MAE
 describes a typical Lichess game.
 
-### Baselines (test set)
+### Results (test set)
 
 | Model | MAE | RMSE | R² | 80% coverage | MAE (population) |
 |---|---|---|---|---|---|
 | Mean rating per time control | 439 | 521 | −0.02 | 82% | 275 |
 | Linear regression (time control, game length) | 419 | 503 | 0.05 | 81% | 276 |
+| LightGBM: opening + clocks | 291 | 370 | 0.49 | 77% | 265 |
+| **LightGBM: + engine move quality** | **237** | **303** | **0.66** | 75% | **237** |
+| LightGBM: + engine + game result | 237 | 302 | 0.66 | 76% | 236 |
+
+The LightGBM models are quantile regressions (median and 10th/90th percentiles) on one row
+per player, with the opponent's features alongside; hyperparameters are tuned with Optuna
+on the validation set. Stockfish's view of move quality (5,000 nodes per position) is
+worth ~54 points of MAE, while the game result adds almost nothing on top of it. All models
+pull extreme ratings towards the middle (regression to the mean), which also leaves the
+80% interval short at both ends. Details: [`notebooks/03_lgbm.ipynb`](notebooks/03_lgbm.ipynb).
 
 ```bash
 python -m src.data.split                                       # build the split
+python -m src.features.engine_eval                              # Stockfish, ~4 h on 14 cores
+python -m src.features.build --part base
+python -m src.features.build --part engine
 mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000   # in another terminal
-python -m src.train --model baseline_mean baseline_linear      # runs + traces to MLflow
+python -m src.tune --model lgbm_no_engine --trials 40
+python -m src.tune --model lgbm_engine --trials 40 --also lgbm_engine_outcome
+python -m src.train --model baseline_mean baseline_linear lgbm_no_engine_tuned \
+    lgbm_engine_tuned lgbm_engine_outcome_tuned                 # runs + traces to MLflow
 ```
 
 Runs and traces go to `http://localhost:5000`, experiment `1` by default; the standard
