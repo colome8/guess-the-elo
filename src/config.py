@@ -110,6 +110,10 @@ BLUNDER_THRESHOLD = 0.3
 # --- Models -------------------------------------------------------------------------------------
 # LightGBM threads (0 = all cores). Lower it while Stockfish is using the CPU.
 LGBM_NUM_THREADS = int(os.environ.get("LGBM_NUM_THREADS", "0"))
+# Model served by the app (a config name in configs/, saved as models/<name>.pkl). The
+# variant with the game result is only 0.7 MAE points better, and without it the model can
+# also judge unfinished games.
+MAIN_MODEL = "lgbm_engine_tuned"
 
 # --- Leakage rules ------------------------------------------------------------------------------
 TARGET_COLUMNS = ["white_elo", "black_elo"]
