@@ -21,7 +21,7 @@ TIME_TROUBLE_FRACTION = 0.10  # less than 10% of the initial clock left
 _BERSERK_FRACTION = 0.75
 
 
-def _player_clocks(clocks: Sequence[float | None], color: int) -> list[float]:
+def player_clocks(clocks: Sequence[float | None], color: int) -> list[float]:
     """Clocks after each move of one player (0 = White, 1 = Black), forward-filling gaps."""
     values: list[float] = []
     for clock in clocks[color::2]:
@@ -35,7 +35,7 @@ def _player_clocks(clocks: Sequence[float | None], color: int) -> list[float]:
 
 def berserked(clocks: Sequence[float | None], base_seconds: int, color: int) -> bool:
     """Whether the player started with (roughly) half of the base time."""
-    player = _player_clocks(clocks, color)
+    player = player_clocks(clocks, color)
     return bool(player) and base_seconds > 0 and player[0] < _BERSERK_FRACTION * base_seconds
 
 
@@ -43,7 +43,7 @@ def time_spent(
     clocks: Sequence[float | None], base_seconds: int, increment_seconds: int, color: int
 ) -> list[float]:
     """Seconds spent by one player on each of their moves."""
-    player = _player_clocks(clocks, color)
+    player = player_clocks(clocks, color)
     if not player:
         return []
     berserk = berserked(clocks, base_seconds, color)
@@ -58,7 +58,7 @@ def player_clock_stats(
     clocks: Sequence[float | None], base_seconds: int, increment_seconds: int, color: int
 ) -> dict[str, float]:
     """Summary of how one player used the clock during the game."""
-    player = _player_clocks(clocks, color)
+    player = player_clocks(clocks, color)
     spent = time_spent(clocks, base_seconds, increment_seconds, color)
     berserk = berserked(clocks, base_seconds, color)
     initial = base_seconds / 2 if berserk else float(base_seconds)

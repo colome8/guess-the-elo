@@ -107,13 +107,17 @@ INACCURACY_THRESHOLD = 0.1
 MISTAKE_THRESHOLD = 0.2
 BLUNDER_THRESHOLD = 0.3
 
+# --- Models -------------------------------------------------------------------------------------
+# LightGBM threads (0 = all cores). Lower it while Stockfish is using the CPU.
+LGBM_NUM_THREADS = int(os.environ.get("LGBM_NUM_THREADS", "0"))
+
 # --- Leakage rules ------------------------------------------------------------------------------
 TARGET_COLUMNS = ["white_elo", "black_elo"]
 
 # The result and the way the game ended are visible in a game, so they are not leakage, but
 # models are trained without them by default and their value is measured as a separate
 # experiment (they make "who won" too easy to exploit instead of "how well they played").
-OUTCOME_COLUMNS = ["result", "termination"]
+OUTCOME_COLUMNS = ["result", "termination", "score"]  # score = points of the player
 
 # Columns that must never be used as model inputs: the targets themselves, anything derived
 # from the ratings, and player identity (kept only to split the data by player).
