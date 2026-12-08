@@ -77,6 +77,8 @@ STOCKFISH_PATH = Path(
 ENGINE_HASH_MB = 16
 ENGINE_PROCESSES = max(1, (os.cpu_count() or 2) - 2)  # one single-threaded engine per process
 EVAL_CLIP_CP = 1000  # evaluations are clipped to +-10 pawns before computing move losses
+# Node limit per position, the same for training and for the app (chosen in notebooks/01_eda).
+ENGINE_NODES = 5_000
 # Node limits compared in the engine benchmark; the largest is the "ground truth".
 BENCHMARK_NODES = [5_000, 20_000, 100_000]
 BENCHMARK_REFERENCE_NODES = 1_000_000
