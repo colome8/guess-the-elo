@@ -1,0 +1,7 @@
+# Linear regression on trivial game-level information (no moves, no result).
+model: linear
+features:
+  - speed
+  - base_seconds
+  - increment_seconds
+  - num_plies

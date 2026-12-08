@@ -1,0 +1,2 @@
+# Mean training rating per time control (ignores the moves).
+model: mean
