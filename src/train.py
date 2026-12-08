@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import pickle
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -80,7 +81,7 @@ def load_splits(names: tuple[str, ...] = ("train", "val", "test")) -> dict[str, 
     return splits
 
 
-def run(name: str, splits: dict[str, pl.DataFrame], params: dict) -> dict[str, dict]:
+def run(name: str, splits: dict[str, pl.DataFrame], params: dict) -> tuple[Model, dict[str, dict]]:
     """Fit on ``splits["train"]`` and evaluate on every other split (one trace)."""
     set_seeds()
     with mlflow.start_span(name="train_model", span_type=SpanType.CHAIN) as root:
@@ -105,7 +106,7 @@ def run(name: str, splits: dict[str, pl.DataFrame], params: dict) -> dict[str, d
                 }
                 span.set_outputs(results[split]["metrics"])
         root.set_outputs({split: result["metrics"] for split, result in results.items()})
-    return results
+    return model, results
 
 
 def log_run(name: str, params: dict, results: dict[str, dict]) -> None:
@@ -117,6 +118,20 @@ def log_run(name: str, params: dict, results: dict[str, dict]) -> None:
             path = Path(tmp) / f"{split}_error_by_bucket.csv"
             result["by_bucket"].write_csv(path)
             mlflow.log_artifact(str(path))
+
+
+def save_model(name: str, model: Model) -> Path:
+    """Pickle the fitted model to ``models/<name>.pkl`` (not versioned)."""
+    config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    path = config.MODELS_DIR / f"{name}.pkl"
+    with path.open("wb") as file:
+        pickle.dump(model, file)
+    return path
+
+
+def load_model(name: str) -> Model:
+    with (config.MODELS_DIR / f"{name}.pkl").open("rb") as file:
+        return pickle.load(file)  # only our own files, written by save_model
 
 
 def save_predictions(name: str, results: dict[str, dict]) -> None:
@@ -150,11 +165,12 @@ def main() -> None:
         for name in args.model:
             params = load_config(name)
             with mlflow.start_run(run_name=name) as active_run:
-                results = run(name, splits, params)
+                model, results = run(name, splits, params)
                 trace_id = mlflow.get_last_active_trace_id()
                 print(f"[{name}] run {active_run.info.run_id} | trace {trace_id}", flush=True)
                 log_run(name, params, results)
             save_predictions(name, results)
+            save_model(name, model)
             print(format_results(name, results))
     finally:
         mlflow.flush_trace_async_logging()

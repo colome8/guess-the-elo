@@ -76,7 +76,7 @@ class LgbmModel:
             raise ValueError(f"{missing} player rows have no features")
         return rows
 
-    def _matrix(self, rows: pl.DataFrame) -> pd.DataFrame:
+    def matrix(self, rows: pl.DataFrame) -> pd.DataFrame:
         x = model_inputs(rows, self.feature_columns, self.allow_outcome).to_pandas()
         for column, categories in self.categories_.items():
             known = x[column].where(x[column].isin(categories))  # unseen in train -> missing
@@ -91,12 +91,12 @@ class LgbmModel:
             for column in CATEGORICAL_FEATURES
             if column in self.feature_columns
         }
-        x, y = self._matrix(train_rows), train_rows["elo"].to_numpy()
+        x, y = self.matrix(train_rows), train_rows["elo"].to_numpy()
         train_set = lgb.Dataset(x, y, free_raw_data=False)
         valid_sets, callbacks = [], []
         if val is not None:
             val_rows = self.rows(val)
-            valid_sets = [lgb.Dataset(self._matrix(val_rows), val_rows["elo"].to_numpy(),
+            valid_sets = [lgb.Dataset(self.matrix(val_rows), val_rows["elo"].to_numpy(),
                                       reference=train_set)]
             callbacks = [lgb.early_stopping(self.early_stopping_rounds, verbose=False)]
         self.boosters_ = {}
@@ -111,7 +111,7 @@ class LgbmModel:
     # -- prediction ---------------------------------------------------------------------------
     def predict_rows(self, rows: pl.DataFrame) -> pl.DataFrame:
         """Predictions for player rows: ``game_id, color, pred, q10, q90``."""
-        x = self._matrix(rows)
+        x = self.matrix(rows)
         raw = np.column_stack([self.boosters_[q].predict(x) for q in self.quantiles])
         raw = np.sort(raw, axis=1)  # quantile models are independent and may cross
         by_q = dict(zip(self.quantiles, raw.T, strict=True))
