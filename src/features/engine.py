@@ -48,15 +48,19 @@ def evaluate_game(
     """Evaluate the start position and the position after every move.
 
     Returns ``len(moves_uci) + 1`` evaluations in centipawns from White's point of view.
+    Every game starts from a clean engine state (``ucinewgame`` clears the hash table), so
+    the result does not depend on which games the process analysed before: it is
+    reproducible and identical to analysing the game alone, as the app does.
     """
     board = chess.Board()
+    game = object()  # a new game identity makes python-chess send "ucinewgame"
     evals: list[int] = []
     for i in range(len(moves_uci) + 1):
         if i > 0:
             board.push_uci(moves_uci[i - 1])
         score = _terminal_score(board)
         if score is None:
-            info = engine.analyse(board, chess.engine.Limit(nodes=nodes))
+            info = engine.analyse(board, chess.engine.Limit(nodes=nodes), game=game)
             score = info["score"].white().score(mate_score=MATE_SCORE_CP)
         evals.append(score)
     return evals
