@@ -37,3 +37,13 @@ def model_inputs(
 def targets(games: pl.DataFrame) -> np.ndarray:
     """Ratings to predict, shape ``(n_games, 2)``: White in column 0, Black in column 1."""
     return games.select(config.TARGET_COLUMNS).to_numpy().astype(float)
+
+
+def player_targets(games: pl.DataFrame) -> pl.DataFrame:
+    """True rating of every player, one row each: ``game_id, color (0 White, 1 Black), elo``."""
+    return pl.concat(
+        [
+            games.select("game_id", color=pl.lit(color, pl.Int8), elo=pl.col(column))
+            for color, column in enumerate(config.TARGET_COLUMNS)
+        ]
+    )

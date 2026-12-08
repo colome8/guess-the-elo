@@ -2,6 +2,7 @@ import polars as pl
 import pytest
 
 from src import config
+from src.features.build import feature_columns
 from src.models.baseline import LinearBaseline
 from src.models.inputs import check_inputs, model_inputs, targets
 from src.train import load_config
@@ -21,7 +22,11 @@ def test_outcome_needs_explicit_permission():
 
 @pytest.mark.parametrize("path", sorted(config.CONFIGS_DIR.glob("*.yaml")), ids=lambda p: p.stem)
 def test_no_config_uses_a_forbidden_feature(path):
-    check_inputs(load_config(path.stem).get("features", []))
+    params = load_config(path.stem)
+    groups = params.get("groups", [])
+    columns = params.get("features", []) + feature_columns(groups)
+    check_inputs(columns, allow_outcome="outcome" in groups)
+    assert ("outcome" in groups) == ("outcome" in path.stem)  # outcome only in its experiment
 
 
 def test_a_model_with_a_leaky_feature_cannot_be_trained():

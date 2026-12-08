@@ -33,10 +33,17 @@ from src import config
 from src.data.split import load_split
 from src.evaluate import error_by_bucket, evaluate
 from src.models.baseline import LinearBaseline, MeanBaseline, Model
+from src.models.lgbm import LgbmModel
 
 BUILDERS: dict[str, Callable[[dict], Model]] = {
     "mean": lambda params: MeanBaseline(),
     "linear": lambda params: LinearBaseline(params["features"]),
+    "lgbm": lambda params: LgbmModel(
+        params["groups"],
+        params.get("params"),
+        num_boost_round=params.get("num_boost_round", 5000),
+        early_stopping_rounds=params.get("early_stopping_rounds", 100),
+    ),
 }
 
 
@@ -79,7 +86,7 @@ def run(name: str, splits: dict[str, pl.DataFrame], params: dict) -> dict[str, d
         )
         with mlflow.start_span(name="fit") as span:
             span.set_inputs({"model": params["model"], "train_games": splits["train"].height})
-            model = build_model(params).fit(splits["train"])
+            model = build_model(params).fit(splits["train"], splits.get("val"))
             span.set_outputs(model.describe())
         results = {}
         for split, games in splits.items():

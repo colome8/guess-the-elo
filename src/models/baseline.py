@@ -23,7 +23,7 @@ from src.models.inputs import model_inputs, targets
 
 
 class Model(Protocol):
-    def fit(self, games: pl.DataFrame) -> Model: ...
+    def fit(self, games: pl.DataFrame, val: pl.DataFrame | None = None) -> Model: ...
 
     def predict(self, games: pl.DataFrame) -> pl.DataFrame: ...
 
@@ -35,7 +35,7 @@ class MeanBaseline:
 
     feature_columns = ["speed"]
 
-    def fit(self, games: pl.DataFrame) -> MeanBaseline:
+    def fit(self, games: pl.DataFrame, val: pl.DataFrame | None = None) -> MeanBaseline:
         inputs = model_inputs(games, self.feature_columns)
         ratings = targets(games)
         self.stats_: dict[str, tuple[float, float, float]] = {}
@@ -74,7 +74,7 @@ class LinearBaseline:
             inputs = inputs.with_columns(speed=(pl.col("speed") == "rapid").cast(pl.Float64))
         return inputs.to_numpy().astype(float)
 
-    def fit(self, games: pl.DataFrame) -> LinearBaseline:
+    def fit(self, games: pl.DataFrame, val: pl.DataFrame | None = None) -> LinearBaseline:
         x, y = self._design(games), targets(games)
         self.regression_ = LinearRegression().fit(x, y)
         residuals = y - self.regression_.predict(x)

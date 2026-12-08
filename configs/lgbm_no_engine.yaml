@@ -1,0 +1,15 @@
+# Clock, opening and game information (no engine).
+# Default hyperparameters; `python -m src.tune --model lgbm_no_engine` writes tuned ones to
+# configs/lgbm_no_engine_tuned.yaml.
+model: lgbm
+groups: [game, opening, clock]
+num_boost_round: 5000
+early_stopping_rounds: 100
+params:
+  learning_rate: 0.05
+  num_leaves: 63
+  min_data_in_leaf: 100
+  feature_fraction: 0.8
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  lambda_l2: 1.0
