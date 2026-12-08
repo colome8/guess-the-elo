@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import pickle
+import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -65,8 +66,20 @@ def set_seeds(seed: int = config.SEED) -> None:
     np.random.seed(seed)
 
 
+def utf8_output() -> None:
+    """Write stdout and stderr as UTF-8.
+
+    MLflow prints emoji, which crash Python on Windows when the output is redirected to a
+    file (the default encoding there is cp1252).
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
 def configure_mlflow() -> None:
     """Use the configured server and an existing experiment (never creates a new one)."""
+    utf8_output()
     mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
     mlflow.set_experiment(experiment_id=config.MLFLOW_EXPERIMENT_ID)
 
