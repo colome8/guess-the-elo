@@ -2,6 +2,7 @@ import math
 from collections import Counter
 
 import chess
+import polars as pl
 import pytest
 
 from src import config
@@ -10,6 +11,7 @@ from src.data.pgn import parse_movetext
 from src.features import board
 from src.features.build import (
     FEATURE_GROUPS,
+    build_part,
     feature_columns,
     game_rows,
     player_engine_features,
@@ -50,6 +52,15 @@ def test_rows_mirror_the_opponent(rapid_game):
     assert (white["color"], black["color"]) == (0, 1)
     assert white["acpl"] > 0 and black["acpl"] == 0
     assert white["acpl"] == black["opp_acpl"] and black["acpl"] == white["opp_acpl"]
+
+
+def test_build_part_uses_our_engine_evals(rapid_game):
+    # Processed games already have an ``evals_cp`` column (Lichess' evals, often missing).
+    n = rapid_game["num_plies"]
+    games = pl.DataFrame([rapid_game | {"evals_cp": None}])
+    evals = pl.DataFrame({"game_id": [rapid_game["game_id"]], "evals_cp": [[0] * (n + 1)]})
+    table = build_part(games, "engine", evals)
+    assert table["acpl"].to_list() == [0.0, 0.0]
 
 
 def test_base_rows_have_game_and_clock_features(rapid_game):

@@ -204,7 +204,11 @@ def build_part(games: pl.DataFrame, part: str, evals: pl.DataFrame | None = None
     if part == "engine":
         if evals is None:
             raise ValueError("Engine features need the engine evaluations")
-        games = games.join(evals.select("game_id", "evals_cp"), on="game_id")
+        # The processed games carry Lichess' own (mostly missing) evaluations under the
+        # same name; ours replace them.
+        games = games.drop("evals_cp", strict=False).join(
+            evals.select("game_id", "evals_cp"), on="game_id"
+        )
     rows = [
         row
         for game in tqdm(games.iter_rows(named=True), total=games.height, desc=part)
