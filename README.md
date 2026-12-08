@@ -42,3 +42,41 @@ python -m src.data.ingest --month 2026-11 --limit 5000   # smoke test, ~1 minute
 python -m src.data.ingest                                # full run (configured months)
 pytest && ruff check .
 ```
+
+## Evaluation setup
+
+**Split by time and by player.** Training and validation games come from September and
+October 2026; test games from November 2026. Many players appear in several games, and a
+model could learn *who* plays instead of *how well*. So every player belongs to exactly one
+set, and a game is used only if both players belong to the same set (`src/data/split.py`).
+Players seen in a single period go there at no cost; players seen in several periods are
+assigned by a hash of their id. This keeps no shared players between sets, at the price of
+not using ~46% of the games (they are kept for the leakage experiment).
+
+| Set | Games | Months |
+|---|---|---|
+| Train | 124,560 | 2026-09, 2026-10 |
+| Validation | 8,501 | 2026-10 |
+| Test | 56,981 | 2026-11 |
+
+**No leakage by construction.** Every model reads its inputs through `src/models/inputs.py`,
+which refuses the ratings, anything derived from them and player identity. Tests check this
+and that no player is shared between sets.
+
+**Metrics** (`src/evaluate.py`): MAE in rating points (main metric), RMSE, R², MAE per
+200-point bucket and per time control, and the coverage and width of the 80% interval. The
+test set is stratified, so every rating level weighs the same; a population-weighted MAE
+describes a typical Lichess game.
+
+### Baselines (test set)
+
+| Model | MAE | RMSE | R² | 80% coverage | MAE (population) |
+|---|---|---|---|---|---|
+| Mean rating per time control | 439 | 521 | −0.02 | 82% | 275 |
+| Linear regression (time control, game length) | 419 | 503 | 0.05 | 81% | 276 |
+
+```bash
+python -m src.data.split                                       # build the split
+python -m src.train --model baseline_mean baseline_linear      # logs to MLflow
+mlflow ui --backend-store-uri sqlite:///mlflow.db              # browse the runs
+```
