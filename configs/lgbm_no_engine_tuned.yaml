@@ -1,0 +1,17 @@
+# Written by `python -m src.tune`; do not edit by hand.
+model: lgbm
+groups:
+- game
+- opening
+- clock
+num_boost_round: 5000
+early_stopping_rounds: 100
+params:
+  learning_rate: 0.021057352766032905
+  num_leaves: 149
+  min_data_in_leaf: 110
+  feature_fraction: 0.4850512559809213
+  bagging_fraction: 0.5069672598833821
+  lambda_l2: 0.7629707333835094
+  bagging_freq: 1
+tuned_on: lgbm_no_engine (validation MAE, Optuna)
