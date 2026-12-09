@@ -17,6 +17,7 @@ best when inputs and outputs are small numbers around zero.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 
@@ -46,6 +47,10 @@ TRAIN_DEFAULTS = {
     "max_epochs": 30,
     "patience": 4,  # epochs without a better validation loss before stopping
     "grad_clip": 1.0,
+    # None keeps the learning rate fixed; "cosine" warms it up linearly for
+    # ``warmup_epochs`` and then lowers it along a cosine to 0 at ``max_epochs``.
+    "lr_schedule": None,
+    "warmup_epochs": 1,
 }
 
 
@@ -98,6 +103,19 @@ class PlayerHead(nn.Module):
             [pooled, pooled.flip(1), colour, context.unsqueeze(1).expand(-1, 2, -1)], dim=-1
         )
         return self.net(x)
+
+
+def lr_factor(step: int, warmup_steps: int, total_steps: int) -> float:
+    """Multiplier of the learning rate at a training step for the warmup + cosine schedule.
+
+    It grows linearly from ~0 to 1 during the warmup (big early steps can scramble a
+    freshly initialised attention layer) and then decays along half a cosine to 0, so the
+    last epochs take small steps and settle into a minimum instead of bouncing around it.
+    """
+    if step < warmup_steps:
+        return (step + 1) / warmup_steps
+    progress = min(1.0, (step - warmup_steps) / max(1, total_steps - warmup_steps))
+    return 0.5 * (1.0 + math.cos(math.pi * progress))
 
 
 def default_device() -> torch.device:
@@ -179,6 +197,14 @@ class SequenceModel:
         optimizer = torch.optim.AdamW(
             self.net_.parameters(), lr=p["learning_rate"], weight_decay=p["weight_decay"]
         )
+        scheduler = None
+        if p["lr_schedule"] == "cosine":
+            steps_per_epoch = math.ceil(len(train["moves"]) / p["batch_size"])
+            scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: lr_factor(
+                step, p["warmup_epochs"] * steps_per_epoch, p["max_epochs"] * steps_per_epoch
+            ))
+        elif p["lr_schedule"] is not None:
+            raise ValueError(f"unknown lr_schedule {p['lr_schedule']!r}")
         self.history_: list[dict] = []
         best_loss, best_state, waited = float("inf"), None, 0
         for epoch in range(1, p["max_epochs"] + 1):
@@ -192,9 +218,12 @@ class SequenceModel:
                 loss.backward()
                 nn.utils.clip_grad_norm_(self.net_.parameters(), p["grad_clip"])
                 optimizer.step()
+                if scheduler is not None:
+                    scheduler.step()
                 total += loss.item() * len(index)
                 n_seen += len(index)
-            row = {"epoch": epoch, "train_loss": total / n_seen}
+            row = {"epoch": epoch, "train_loss": total / n_seen,
+                   "learning_rate": optimizer.param_groups[0]["lr"]}
             if valid is not None:
                 pred = self._predict_scaled(valid)
                 row["val_loss"] = pinball_loss(pred, valid["targets"], quantiles).item()

@@ -9,7 +9,7 @@ from src.data.ingest import build_row, iter_candidates
 from src.data.pgn import parse_movetext
 from src.models import sequence
 from src.models.gru import GruNet
-from src.models.sequence import SequenceModel, pinball_loss, pool_by_color
+from src.models.sequence import SequenceModel, lr_factor, pinball_loss, pool_by_color
 from src.models.transformer import TransformerNet
 
 SMALL_NETS = {
@@ -118,3 +118,21 @@ def test_transformer_rejects_games_longer_than_its_positions():
     with pytest.raises(IndexError):
         net(torch.randint(2, 10, (1, 13)), torch.randn(1, 13, 3), torch.tensor([13]),
             torch.randn(1, 2))
+
+
+def test_lr_factor_warms_up_then_decays_to_zero():
+    factors = [lr_factor(step, warmup_steps=4, total_steps=20) for step in range(20)]
+    assert factors[:4] == [0.25, 0.5, 0.75, 1.0]  # linear warmup
+    assert factors[4] == 1.0
+    assert all(a >= b for a, b in zip(factors[3:], factors[4:], strict=False))  # then only down
+    assert lr_factor(20, 4, 20) == pytest.approx(0.0)
+    assert lr_factor(12, 4, 20) == pytest.approx(0.5)  # halfway through the decay
+
+
+def test_cosine_schedule_reaches_the_end_of_training(games):
+    model = SequenceModel(
+        GruNet, False, SMALL_NETS[GruNet],
+        {"batch_size": 4, "max_epochs": 3, "lr_schedule": "cosine", "learning_rate": 0.01},
+    ).fit(games)
+    rates = [row["learning_rate"] for row in model.history_]
+    assert rates[0] > rates[1] > rates[2] == pytest.approx(0.0)
