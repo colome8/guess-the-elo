@@ -80,6 +80,8 @@ def test_sequence_model_fits_predicts_and_pickles(games, use_engine, device, mon
     assert pred.height == 2 * games.height and set(pred["color"]) == {0, 1}
     assert (pred["q10"] <= pred["pred"]).all() and (pred["pred"] <= pred["q90"]).all()
 
+    assert model.predict_encoded(model.encode(games)).equals(pred)
+
     restored = pickle.loads(pickle.dumps(model))
     restored.evals_loader = flat_evals(games)
     assert restored.predict(games).equals(pred)

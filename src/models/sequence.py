@@ -231,7 +231,10 @@ class SequenceModel:
         return torch.cat(outputs)
 
     def predict(self, games: pl.DataFrame) -> pl.DataFrame:
-        encoded = self.encode(games, with_targets=False)
+        return self.predict_encoded(self.encode(games, with_targets=False))
+
+    def predict_encoded(self, encoded: EncodedGames) -> pl.DataFrame:
+        """Predictions for games that are already encoded (e.g. with some inputs shuffled)."""
         device = default_device()
         self.net_.to(device)
         scaled = self._predict_scaled(to_tensors(encoded, device))
