@@ -2,7 +2,8 @@ import io
 import random
 import sys
 
-from src.train import epoch_metrics, set_seeds, utf8_output
+from src import config
+from src.train import epoch_metrics, load_config, set_seeds, utf8_output
 
 
 def test_set_seeds_leaves_python_random_alone():
@@ -29,3 +30,11 @@ def test_epoch_metrics_do_not_shadow_final_metrics():
     row = {"epoch": 3, "train_loss": 0.2, "val_loss": 0.1, "val_mae": 212.0, "seconds": 60.0}
     logged = epoch_metrics(row)
     assert set(logged) == {"epoch_train_loss", "epoch_val_loss", "epoch_val_mae", "epoch_seconds"}
+
+
+def test_served_models_have_configs_and_fallback_needs_no_engine():
+    main = load_config(config.MAIN_MODEL)
+    fallback = load_config(config.FALLBACK_MODEL)
+    assert main["use_engine"] is True
+    assert fallback["use_engine"] is False
+    assert fallback["model"] == main["model"]
