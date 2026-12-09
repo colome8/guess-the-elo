@@ -77,8 +77,10 @@ describes a typical Lichess game.
 | Mean rating per time control | 439 | 521 | −0.02 | 82% | 275 |
 | Linear regression (time control, game length) | 419 | 503 | 0.05 | 81% | 276 |
 | LightGBM: opening + clocks | 291 | 370 | 0.49 | 77% | 265 |
-| **LightGBM: + engine move quality** | **237** | **303** | **0.66** | 75% | **237** |
+| LightGBM: + engine move quality | 237 | 303 | 0.66 | 75% | 237 |
 | LightGBM: + engine + game result | 237 | 302 | 0.66 | 76% | 236 |
+| GRU over the moves: clocks, no engine | 232 | 303 | 0.66 | 77% | 231 |
+| **GRU over the moves: + engine move quality** | **206** | **266** | **0.74** | **78%** | **210** |
 
 The LightGBM models are quantile regressions (median and 10th/90th percentiles) on one row
 per player, with the opponent's features alongside; hyperparameters are tuned with Optuna
@@ -86,6 +88,13 @@ on the validation set. Stockfish's view of move quality (5,000 nodes per positio
 worth ~54 points of MAE, while the game result adds almost nothing on top of it. All models
 pull extreme ratings towards the middle (regression to the mean), which also leaves the
 80% interval short at both ends. Details: [`notebooks/03_lgbm.ipynb`](notebooks/03_lgbm.ipynb).
+
+The GRU models read the game half-move by half-move (move embedding, clock and, optionally,
+Stockfish evaluation per half-move) with a bidirectional GRU, pool the states of each
+player and predict the same three quantiles with the pinball loss. Reading the sequence
+instead of aggregated features is worth ~31 points of MAE, and the GRU without the engine
+already beats LightGBM with it. Details:
+[`notebooks/04_sequence_models.ipynb`](notebooks/04_sequence_models.ipynb).
 
 ```bash
 python -m src.data.split                                       # build the split
@@ -97,6 +106,8 @@ python -m src.tune --model lgbm_no_engine --trials 40
 python -m src.tune --model lgbm_engine --trials 40 --also lgbm_engine_outcome
 python -m src.train --model baseline_mean baseline_linear lgbm_no_engine_tuned \
     lgbm_engine_tuned lgbm_engine_outcome_tuned                 # runs + traces to MLflow
+python -m src.train --model gru_engine gru_engine_reg gru_engine_wide \
+    gru_no_engine gru_no_engine_reg                             # ~1 h on an RTX 4060
 ```
 
 Runs and traces go to `http://localhost:5000`, experiment `1` by default; the standard
