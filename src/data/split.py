@@ -113,6 +113,20 @@ def split_games(
     )
 
 
+def random_game_split(splits: pl.DataFrame, seed: int = config.SEED) -> pl.DataFrame:
+    """The leakage experiment's split: the games of train, val and test reassigned at random.
+
+    Each set keeps its number of games, but games are drawn without looking at players or
+    months, so a player's games can land in train and in test. Unused games stay unused.
+    """
+    used = splits.filter(pl.col("split") != UNUSED).sort("game_id")
+    shuffled = used["split"].sample(fraction=1.0, shuffle=True, seed=seed)
+    return pl.concat([
+        used.with_columns(split=shuffled),
+        splits.filter(pl.col("split") == UNUSED),
+    ]).sort("game_id")
+
+
 def overlapping_players(games: pl.DataFrame, splits: pl.DataFrame) -> dict[str, int]:
     """Number of players shared by each pair of sets (all must be zero)."""
     labelled = games.join(splits.select("game_id", "split"), on="game_id")
@@ -165,8 +179,20 @@ def load_split(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--out", type=Path, default=config.SPLITS_PATH)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--random-by-game", action="store_true",
+                        help="write the leakage experiment's split (needs the real split first)")
     args = parser.parse_args()
+
+    if args.random_by_game:
+        games = load_games(config.TRAIN_VAL_MONTHS + config.TEST_MONTHS)
+        splits = random_game_split(pl.read_parquet(config.SPLITS_PATH))
+        out = args.out or config.RANDOM_SPLITS_PATH
+        splits.write_parquet(out)
+        print(format_report(games, splits))
+        print(f"Saved {splits.height:,} rows to {out}")
+        return
+    args.out = args.out or config.SPLITS_PATH
 
     games = load_games(config.TRAIN_VAL_MONTHS + config.TEST_MONTHS)
     splits = split_games(games)

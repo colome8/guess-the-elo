@@ -17,6 +17,9 @@ INTERIM_DIR = DATA_DIR / "interim"
 FIGURES_DIR = ROOT_DIR / "docs" / "figures"
 MODELS_DIR = ROOT_DIR / "models"
 SPLITS_PATH = PROCESSED_DIR / "splits.parquet"
+# Leakage experiment only (PLAN 5.2): the same games and set sizes, assigned at random by
+# game, so the same player can be in train and test. Never used to choose a model.
+RANDOM_SPLITS_PATH = PROCESSED_DIR / "splits_random_by_game.parquet"
 PREDICTIONS_DIR = DATA_DIR / "predictions"
 CONFIGS_DIR = ROOT_DIR / "configs"
 # MLflow tracking server for runs and traces. Start it locally with

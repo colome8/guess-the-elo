@@ -93,12 +93,20 @@ def configure_mlflow() -> None:
     mlflow.set_experiment(experiment_id=config.MLFLOW_EXPERIMENT_ID)
 
 
-def load_splits(names: tuple[str, ...] = ("train", "val", "test")) -> dict[str, pl.DataFrame]:
+# Which file assigns the games to train/val/test. "random_by_game" is only for the leakage
+# experiment (PLAN 5.2); its runs and files get RANDOM_SUFFIX so they never replace a model.
+SPLIT_FILES = {"by_player": config.SPLITS_PATH, "random_by_game": config.RANDOM_SPLITS_PATH}
+RANDOM_SUFFIX = "__random_split"
+
+
+def load_splits(
+    names: tuple[str, ...] = ("train", "val", "test"), splits_path: Path = config.SPLITS_PATH
+) -> dict[str, pl.DataFrame]:
     """Read the games of every split (traced as file I/O)."""
-    path = config.SPLITS_PATH.relative_to(config.ROOT_DIR).as_posix()
+    path = splits_path.relative_to(config.ROOT_DIR).as_posix()
     with mlflow.start_span(name="load_splits") as span:
         span.set_inputs({"splits": list(names), "path": path})
-        splits = {name: load_split(name) for name in names}
+        splits = {name: load_split(name, splits_path) for name in names}
         span.set_outputs({name: {"games": games.height} for name, games in splits.items()})
     return splits
 
@@ -188,14 +196,19 @@ def format_results(name: str, results: dict[str, dict]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--model", nargs="+", required=True, help="config names in configs/")
+    parser.add_argument("--split", choices=list(SPLIT_FILES), default="by_player",
+                        help="random_by_game only for the leakage experiment")
     args = parser.parse_args()
 
     configure_mlflow()
     try:
-        splits = load_splits()
-        for name in args.model:
-            params = load_config(name)
+        splits = load_splits(splits_path=SPLIT_FILES[args.split])
+        suffix = RANDOM_SUFFIX if args.split == "random_by_game" else ""
+        for config_name in args.model:
+            params = load_config(config_name)
+            name = config_name + suffix
             with mlflow.start_run(run_name=name) as active_run:
+                mlflow.set_tag("split", args.split)
                 model, results = run(name, splits, params)
                 trace_id = mlflow.get_last_active_trace_id()
                 print(f"[{name}] run {active_run.info.run_id} | trace {trace_id}", flush=True)

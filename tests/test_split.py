@@ -4,7 +4,12 @@ import polars as pl
 import pytest
 
 from src import config
-from src.data.split import assign_player_sides, overlapping_players, split_games
+from src.data.split import (
+    assign_player_sides,
+    overlapping_players,
+    random_game_split,
+    split_games,
+)
 
 MONTHS = dict(test_months=["2026-11"], val_months=["2026-10"])
 
@@ -71,3 +76,15 @@ def test_saved_splits_have_no_shared_players():
     assert not any(overlapping_players(games, splits).values())
     test_months = splits.filter(pl.col("split") == "test")["month"].unique().to_list()
     assert set(test_months) <= set(config.TEST_MONTHS)
+
+
+def test_random_game_split_keeps_games_and_sizes_but_mixes_players(games):
+    splits = split_games(games, **MONTHS)
+    shuffled = random_game_split(splits)
+    assert shuffled.select("game_id", "month").equals(splits.select("game_id", "month"))
+    assert shuffled["split"].value_counts(sort=True).equals(splits["split"].value_counts(sort=True))
+    unused = splits.filter(pl.col("split") == "unused")["game_id"]
+    assert shuffled.filter(pl.col("game_id").is_in(unused.implode()))["split"].eq("unused").all()
+    assert (shuffled["split"] != splits["split"]).any()
+    # This is the leakage the real split prevents: players now appear in two sets.
+    assert any(overlapping_players(games, shuffled).values())
