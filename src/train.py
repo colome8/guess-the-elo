@@ -138,6 +138,15 @@ def log_run(name: str, params: dict, results: dict[str, dict]) -> None:
             mlflow.log_artifact(str(path))
 
 
+def epoch_metrics(row: dict) -> dict[str, float]:
+    """One epoch of a learning curve, under names that cannot overwrite the final metrics.
+
+    MLflow shows the last value logged under a name, so an epoch's ``val_mae`` would hide
+    the validation MAE of the model that was kept.
+    """
+    return {f"epoch_{k}": v for k, v in row.items() if k != "epoch"}
+
+
 def save_model(name: str, model: Model) -> Path:
     """Pickle the fitted model to ``models/<name>.pkl`` (not versioned)."""
     config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -188,9 +197,7 @@ def main() -> None:
                 print(f"[{name}] run {active_run.info.run_id} | trace {trace_id}", flush=True)
                 log_run(name, params, results)
                 for row in getattr(model, "history_", []):  # learning curves of neural nets
-                    mlflow.log_metrics(
-                        {k: v for k, v in row.items() if k != "epoch"}, step=row["epoch"]
-                    )
+                    mlflow.log_metrics(epoch_metrics(row), step=row["epoch"])
             save_predictions(name, results)
             save_model(name, model)
             print(format_results(name, results))
