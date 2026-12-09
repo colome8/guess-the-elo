@@ -10,8 +10,14 @@ from src.data.pgn import parse_movetext
 from src.models import sequence
 from src.models.gru import GruNet
 from src.models.sequence import SequenceModel, pinball_loss, pool_by_color
+from src.models.transformer import TransformerNet
 
-SMALL_NET = {"emb_dim": 8, "hidden": 16, "layers": 1, "dropout": 0.0, "head_hidden": 16}
+SMALL_NETS = {
+    GruNet: {"emb_dim": 8, "hidden": 16, "layers": 1, "dropout": 0.0, "head_hidden": 16},
+    TransformerNet: {"emb_dim": 8, "d_model": 16, "layers": 2, "heads": 2, "ff_dim": 32,
+                     "dropout": 0.0, "head_hidden": 16, "max_positions": 12},
+}
+NETS = pytest.mark.parametrize("build_net", list(SMALL_NETS), ids=lambda n: n.__name__)
 
 
 @pytest.fixture
@@ -50,9 +56,10 @@ def test_pooling_ignores_padding_and_splits_colors():
     assert pooled[0, 1].tolist() == [2.0, 3.0]  # Black: positions 1, 3 -> mean 2, max 3
 
 
-def test_gru_output_does_not_depend_on_padding():
+@NETS
+def test_output_does_not_depend_on_padding(build_net):
     torch.manual_seed(0)
-    net = GruNet(vocab_size=10, n_ply_features=3, n_context=2, **SMALL_NET).eval()
+    net = build_net(vocab_size=10, n_ply_features=3, n_context=2, **SMALL_NETS[build_net]).eval()
     moves = torch.randint(2, 10, (2, 12))
     plies, context = torch.randn(2, 12, 3), torch.randn(2, 2)
     lengths = torch.tensor([12, 7])
@@ -65,12 +72,16 @@ def test_gru_output_does_not_depend_on_padding():
 DEVICES = ["cpu", *(["cuda"] if torch.cuda.is_available() else [])]
 
 
+@NETS
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("use_engine", [True, False])
-def test_sequence_model_fits_predicts_and_pickles(games, use_engine, device, monkeypatch):
+def test_sequence_model_fits_predicts_and_pickles(games, build_net, use_engine, device,
+                                                  monkeypatch):
     monkeypatch.setattr(sequence, "default_device", lambda: torch.device(device))
+    net_params = SMALL_NETS[build_net] | ({"max_positions": 160} if build_net is TransformerNet
+                                          else {})
     model = SequenceModel(
-        GruNet, use_engine, SMALL_NET,
+        build_net, use_engine, net_params,
         {"batch_size": 4, "max_epochs": 25, "patience": 100, "learning_rate": 0.01},
         evals_loader=flat_evals(games),
     ).fit(games, val=games)
@@ -85,3 +96,25 @@ def test_sequence_model_fits_predicts_and_pickles(games, use_engine, device, mon
     restored = pickle.loads(pickle.dumps(model))
     restored.evals_loader = flat_evals(games)
     assert restored.predict(games).equals(pred)
+
+
+def test_attention_ignores_padding_and_sums_to_one():
+    torch.manual_seed(0)
+    net = TransformerNet(vocab_size=10, n_ply_features=3, n_context=2,
+                         **SMALL_NETS[TransformerNet]).eval()
+    net.keep_attention = True
+    lengths = torch.tensor([12, 7])
+    net(torch.randint(2, 10, (2, 12)), torch.randn(2, 12, 3), lengths, torch.randn(2, 2))
+    assert len(net.attention) == 2
+    for weights in net.attention:  # (B, heads, L, L)
+        assert weights.shape == (2, 2, 12, 12)
+        torch.testing.assert_close(weights.sum(-1), torch.ones(2, 2, 12))
+        assert (weights[1, :, :, 7:] == 0).all()  # nobody looks at the padding
+
+
+def test_transformer_rejects_games_longer_than_its_positions():
+    net = TransformerNet(vocab_size=10, n_ply_features=3, n_context=2,
+                         **SMALL_NETS[TransformerNet])
+    with pytest.raises(IndexError):
+        net(torch.randint(2, 10, (1, 13)), torch.randn(1, 13, 3), torch.tensor([13]),
+            torch.randn(1, 2))

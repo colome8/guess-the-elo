@@ -37,6 +37,7 @@ from src.models.baseline import LinearBaseline, MeanBaseline, Model
 from src.models.gru import GruNet
 from src.models.lgbm import LgbmModel
 from src.models.sequence import SequenceModel
+from src.models.transformer import TransformerNet
 
 BUILDERS: dict[str, Callable[[dict], Model]] = {
     "mean": lambda params: MeanBaseline(),
@@ -49,6 +50,9 @@ BUILDERS: dict[str, Callable[[dict], Model]] = {
     ),
     "gru": lambda params: SequenceModel(
         GruNet, params.get("use_engine", True), params.get("net"), params.get("train")
+    ),
+    "transformer": lambda params: SequenceModel(
+        TransformerNet, params.get("use_engine", True), params.get("net"), params.get("train")
     ),
 }
 
