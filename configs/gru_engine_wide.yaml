@@ -1,0 +1,15 @@
+model: gru
+use_engine: true
+net:
+  emb_dim: 64
+  hidden: 192
+  layers: 2
+  dropout: 0.3
+  head_hidden: 192
+train:
+  batch_size: 256
+  learning_rate: 0.001
+  weight_decay: 0.01
+  max_epochs: 30
+  patience: 4
+  grad_clip: 1.0
