@@ -17,6 +17,13 @@ SMALL_NETS = {
     TransformerNet: {"emb_dim": 8, "d_model": 16, "layers": 2, "heads": 2, "ff_dim": 32,
                      "dropout": 0.0, "head_hidden": 16, "max_positions": 12},
 }
+
+
+def alibi_transformer(**params):
+    return TransformerNet(positions="alibi", **params)
+
+
+SMALL_NETS[alibi_transformer] = SMALL_NETS[TransformerNet]
 NETS = pytest.mark.parametrize("build_net", list(SMALL_NETS), ids=lambda n: n.__name__)
 
 
@@ -78,7 +85,7 @@ DEVICES = ["cpu", *(["cuda"] if torch.cuda.is_available() else [])]
 def test_sequence_model_fits_predicts_and_pickles(games, build_net, use_engine, device,
                                                   monkeypatch):
     monkeypatch.setattr(sequence, "default_device", lambda: torch.device(device))
-    net_params = SMALL_NETS[build_net] | ({"max_positions": 160} if build_net is TransformerNet
+    net_params = SMALL_NETS[build_net] | ({"max_positions": 160} if build_net is not GruNet
                                           else {})
     model = SequenceModel(
         build_net, use_engine, net_params,
@@ -98,10 +105,11 @@ def test_sequence_model_fits_predicts_and_pickles(games, build_net, use_engine, 
     assert restored.predict(games).equals(pred)
 
 
-def test_attention_ignores_padding_and_sums_to_one():
+@pytest.mark.parametrize("positions", ["learned", "alibi"])
+def test_attention_ignores_padding_and_sums_to_one(positions):
     torch.manual_seed(0)
     net = TransformerNet(vocab_size=10, n_ply_features=3, n_context=2,
-                         **SMALL_NETS[TransformerNet]).eval()
+                         **SMALL_NETS[TransformerNet], positions=positions).eval()
     net.keep_attention = True
     lengths = torch.tensor([12, 7])
     net(torch.randint(2, 10, (2, 12)), torch.randn(2, 12, 3), lengths, torch.randn(2, 2))
@@ -112,9 +120,10 @@ def test_attention_ignores_padding_and_sums_to_one():
         assert (weights[1, :, :, 7:] == 0).all()  # nobody looks at the padding
 
 
-def test_transformer_rejects_games_longer_than_its_positions():
+@pytest.mark.parametrize("positions", ["learned", "alibi"])
+def test_transformer_rejects_games_longer_than_its_positions(positions):
     net = TransformerNet(vocab_size=10, n_ply_features=3, n_context=2,
-                         **SMALL_NETS[TransformerNet])
+                         **SMALL_NETS[TransformerNet], positions=positions)
     with pytest.raises(IndexError):
         net(torch.randint(2, 10, (1, 13)), torch.randn(1, 13, 3), torch.tensor([13]),
             torch.randn(1, 2))
@@ -136,3 +145,25 @@ def test_cosine_schedule_reaches_the_end_of_training(games):
     ).fit(games)
     rates = [row["learning_rate"] for row in model.history_]
     assert rates[0] > rates[1] > rates[2] == pytest.approx(0.0)
+
+
+def test_alibi_bias_penalises_distance_and_blocks_padding():
+    net = TransformerNet(vocab_size=10, n_ply_features=3, n_context=2,
+                         **SMALL_NETS[TransformerNet], positions="alibi")
+    slopes = net.alibi_slopes.tolist()
+    assert slopes == [2.0 ** -4, 2.0 ** -8]  # 2 heads: 2^(-8h/H)
+    padding = torch.tensor([[False] * 5, [False] * 3 + [True] * 2])
+    bias = net.alibi_bias(padding).reshape(2, 2, 5, 5)  # (B, heads, L, L)
+    assert bias[0, 0, 1, 3].item() == pytest.approx(-2 * slopes[0])
+    assert bias[0, 1, 4, 0].item() == pytest.approx(-4 * slopes[1])
+    assert (bias[0].diagonal(dim1=-2, dim2=-1) == 0).all()
+    assert torch.isinf(bias[1, :, :, 3:]).all() and torch.isfinite(bias[1, :, :, :3]).all()
+
+
+def test_old_transformers_without_positions_attribute_still_work():
+    net = TransformerNet(vocab_size=10, n_ply_features=3, n_context=2,
+                         **SMALL_NETS[TransformerNet]).eval()
+    del net.positions  # as in a network pickled before the option existed
+    out = net(torch.randint(2, 10, (1, 12)), torch.randn(1, 12, 3), torch.tensor([12]),
+              torch.randn(1, 2))
+    assert out.shape == (1, 2, 3)

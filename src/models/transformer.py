@@ -4,9 +4,17 @@ Step by step, for a batch of ``B`` games of ``L`` half-moves:
 
 1. As in the GRU, each move id goes through an embedding, is joined with the numeric
    features of the half-move and projected to ``d_model`` numbers: ``(B, L, d_model)``.
-2. A learned **position embedding** is added: one vector for position 0, another for
-   position 1, ... Attention by itself treats the moves as an unordered set, so without it
-   ``e2e4`` as move 1 and as move 40 would look the same.
+2. Attention by itself treats the moves as an unordered set, so the order is added in one
+   of two ways (``positions``):
+
+   * ``"learned"``: a learned **position embedding** is added, one vector for position 0,
+     another for position 1, ... The network has to learn from data which positions are
+     close to each other.
+   * ``"alibi"`` (*Attention with Linear Biases*): no position vectors; instead, before the
+     softmax, every attention score between half-moves ``i`` and ``j`` is lowered by
+     ``slope * |i - j|``. Nearby half-moves are favoured from the start. Each head has its
+     own slope (1/4, 1/16, ... for 4 heads), so one head looks mostly at its neighbours and
+     another almost anywhere in the game.
 3. Each **encoder layer** lets every half-move look at all the others at once. For each
    half-move, *self-attention* computes a weight for every other half-move (how relevant it
    is, the weights add up to 1) and takes the weighted mix of their vectors. With 4 *heads*
@@ -47,12 +55,17 @@ class EncoderLayer(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(
-        self, x: torch.Tensor, padding: torch.Tensor, need_weights: bool = False
+        self,
+        x: torch.Tensor,
+        padding: torch.Tensor,
+        need_weights: bool = False,
+        bias: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """``bias``, if given, is added to the attention scores and already masks the padding."""
         h = self.norm_attention(x)
+        masks = {"attn_mask": bias} if bias is not None else {"key_padding_mask": padding}
         mixed, weights = self.attention(
-            h, h, h, key_padding_mask=padding, need_weights=need_weights,
-            average_attn_weights=False,
+            h, h, h, need_weights=need_weights, average_attn_weights=False, **masks
         )
         x = x + self.dropout(mixed)
         x = x + self.dropout(self.ff(self.norm_ff(x)))
@@ -60,6 +73,8 @@ class EncoderLayer(nn.Module):
 
 
 class TransformerNet(nn.Module):
+    positions = "learned"  # default for networks pickled before ``positions`` existed
+
     def __init__(
         self,
         vocab_size: int,
@@ -73,11 +88,21 @@ class TransformerNet(nn.Module):
         dropout: float = 0.1,
         head_hidden: int = 128,
         max_positions: int = config.SEQ_MAX_PLIES,
+        positions: str = "learned",
     ) -> None:
         super().__init__()
+        if positions not in ("learned", "alibi"):
+            raise ValueError(f"unknown positions {positions!r}")
+        self.positions = positions
+        self.heads = heads
         self.embedding = nn.Embedding(vocab_size, emb_dim, padding_idx=PAD)
         self.project = nn.Linear(emb_dim + n_ply_features, d_model)
-        self.position = nn.Embedding(max_positions, d_model)
+        if positions == "learned":
+            self.position = nn.Embedding(max_positions, d_model)
+        else:
+            slopes = 2.0 ** (-8.0 * torch.arange(1, heads + 1) / heads)
+            self.register_buffer("alibi_slopes", slopes)
+            self.max_positions = max_positions
         self.input_dropout = nn.Dropout(dropout)
         self.layers = nn.ModuleList(
             EncoderLayer(d_model, heads, ff_dim, dropout) for _ in range(layers)
@@ -98,10 +123,32 @@ class TransformerNet(nn.Module):
         positions = torch.arange(moves.shape[1], device=moves.device)
         padding = positions.unsqueeze(0) >= lengths.unsqueeze(1)  # (B, L), True = padding
         x = self.project(torch.cat([self.embedding(moves), plies], dim=-1))
-        x = self.input_dropout(x + self.position(positions))
+        bias = None
+        if self.positions == "learned":
+            x = x + self.position(positions)
+        else:
+            bias = self.alibi_bias(padding)
+        x = self.input_dropout(x)
         self.attention = []
         for layer in self.layers:
-            x, weights = layer(x, padding, need_weights=self.keep_attention)
+            x, weights = layer(x, padding, need_weights=self.keep_attention, bias=bias)
             if self.keep_attention:
                 self.attention.append(weights.detach())
         return self.head(pool_by_color(self.norm(x), lengths), context)
+
+    def alibi_bias(self, padding: torch.Tensor) -> torch.Tensor:
+        """Scores added to attention: ``-slope * |i - j|``, and ``-inf`` for padding keys.
+
+        Shape ``(B * heads, L, L)``, the 3-D mask format of ``nn.MultiheadAttention``.
+        """
+        batch, length = padding.shape
+        if length > self.max_positions:
+            raise IndexError(f"{length} half-moves, at most {self.max_positions}")
+        positions = torch.arange(length, device=padding.device)
+        distance = (positions[None, :] - positions[:, None]).abs()  # (L, L)
+        bias = -self.alibi_slopes[:, None, None] * distance  # (heads, L, L)
+        blocked = torch.zeros(padding.shape, device=padding.device).masked_fill(
+            padding, float("-inf")
+        )  # (B, L)
+        bias = bias.unsqueeze(0) + blocked[:, None, None, :]  # (B, heads, L, L)
+        return bias.reshape(batch * self.heads, length, length)
