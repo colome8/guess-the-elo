@@ -12,6 +12,10 @@ seen.
 
 ![One round of Guess the Elo: step through a game, guess both ratings, then compare with the model and the actual ratings](docs/figures/app_demo.gif)
 
+**Write-ups:** the [technical report](docs/REPORT.md) (data, models, results, leakage and error
+analysis, related work) and a [plain-language guide](docs/BEGINNERS_GUIDE.md) for readers new to
+chess ratings or machine learning.
+
 ## Data pipeline
 
 Source: the [Lichess open database](https://database.lichess.org/) (CC0). Each monthly file is
