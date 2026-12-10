@@ -135,3 +135,54 @@ def rating_chart(rows: pd.DataFrame) -> alt.LayerChart:
                  alt.Tooltip("rating:Q", format=".0f", title="Rating")],
     )
     return (interval + marks).properties(height=160)
+
+
+# Validated pair for the two players' curves (White's colour cannot be white on a white page).
+PLAYER_COLORS = {"White": "#f47230", "Black": "#6a4ce2"}
+
+
+def curve_chart(
+    curve: pd.DataFrame, actual: dict[str, int | None], current_ply: int
+) -> alt.LayerChart:
+    """Estimate of each player after every half-move, with its 80% band.
+
+    ``curve`` has ``plies, player, pred, q10, q90``; ``actual`` maps the player to the Lichess
+    rating (dashed line) or ``None``; a grey rule marks the half-move shown on the board.
+    """
+    color = alt.Color(
+        "player:N", title=None, legend=alt.Legend(orient="top", symbolOpacity=1),
+        scale=alt.Scale(domain=list(PLAYER_COLORS), range=list(PLAYER_COLORS.values())),
+    )
+    x = alt.X("plies:Q", title="Half-moves seen", scale=alt.Scale(nice=False))
+    base = alt.Chart(curve)
+    band = base.mark_area(opacity=0.15).encode(
+        x=x, y=alt.Y("q10:Q", title="Estimated rating", scale=alt.Scale(zero=False)),
+        y2="q90:Q", color=color,
+    )
+    line = base.mark_line(strokeWidth=2).encode(x=x, y="pred:Q", color=color)
+    hover = base.mark_point(size=60, filled=True, opacity=0).encode(
+        x=x, y="pred:Q", color=color,
+        tooltip=[alt.Tooltip("player:N", title="Player"),
+                 alt.Tooltip("plies:Q", title="Half-moves"),
+                 alt.Tooltip("pred:Q", format=".0f", title="Estimate"),
+                 alt.Tooltip("q10:Q", format=".0f", title="10%"),
+                 alt.Tooltip("q90:Q", format=".0f", title="90%")],
+    )
+    layers = [band, line, hover]
+    known = pd.DataFrame(
+        [{"player": p, "rating": r} for p, r in actual.items() if r is not None]
+    )
+    if not known.empty:
+        layers.append(
+            alt.Chart(known).mark_rule(strokeDash=[6, 4], strokeWidth=1.5).encode(
+                y="rating:Q", color=color,
+                tooltip=[alt.Tooltip("player:N", title="Player"),
+                         alt.Tooltip("rating:Q", title="Lichess rating")],
+            )
+        )
+    shown = max(current_ply, int(curve["plies"].min()))
+    layers.append(
+        alt.Chart(pd.DataFrame({"plies": [shown]}))
+        .mark_rule(color="#8a8f98", strokeWidth=1).encode(x="plies:Q")
+    )
+    return alt.layer(*layers).properties(height=300)

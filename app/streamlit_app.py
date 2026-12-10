@@ -8,6 +8,7 @@ import streamlit as st
 st.set_page_config(page_title="Guess the Elo", page_icon="♟", layout="wide")
 
 pages = [
-    st.Page("pages/guess.py", title="Guess the Elo", icon="🎯", default=True),
+    st.Page("views/guess.py", title="Guess the Elo", icon="🎯", url_path="guess", default=True),
+    st.Page("views/analyze.py", title="Analyze a game", icon="🔍", url_path="analyze"),
 ]
 st.navigation(pages).run()
