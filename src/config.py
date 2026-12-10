@@ -120,6 +120,18 @@ LGBM_NUM_THREADS = int(os.environ.get("LGBM_NUM_THREADS", "0"))
 # same blend without engine inputs, served when Stockfish is missing.
 MAIN_MODEL = "ensemble_engine"
 FALLBACK_MODEL = "ensemble_no_engine"
+
+# --- App ----------------------------------------------------------------------------------------
+# "Guess the Elo" quiz: test games (never seen in training) with the served model's saved test
+# predictions, bundled with the app so the quiz needs neither Stockfish nor the data folder.
+QUIZ_PATH = ROOT_DIR / "app" / "assets" / "quiz_games.parquet"
+QUIZ_GAMES = 300
+# Quiz answers are appended as JSON lines here; on Hugging Face Spaces they are also pushed
+# to the private dataset named by ANSWERS_REPO (needs an HF_TOKEN secret with write access).
+ANSWERS_DIR = Path(os.environ.get("ANSWERS_DIR", DATA_DIR / "answers"))
+ANSWERS_REPO = os.environ.get("ANSWERS_REPO")
+ANSWERS_PUSH_MINUTES = 10
+
 # Sequence models read at most this many half-moves per game (99% of the games fit; longer
 # games keep their beginning).
 SEQ_MAX_PLIES = 160
