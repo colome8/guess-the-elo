@@ -6,6 +6,7 @@ from src.lichess import (
     GAME_EXPORT_PARAMS,
     LichessError,
     fetch_game_pgn,
+    fetch_user_games_pgn,
     looks_like_pgn,
     parse_game_id,
     pgn_from_input,
@@ -84,3 +85,28 @@ def test_pgn_from_input():
     assert pgn_from_input("https://lichess.org/abcdEFGH", session) == PGN
     with pytest.raises(LichessError, match="Paste a Lichess game link"):
         pgn_from_input("not a game", session)
+
+
+def test_fetch_user_games_asks_for_clocks_and_rated_blitz_rapid():
+    session = FakeSession(FakeResponse(200, PGN + "\n" + PGN))
+    assert fetch_user_games_pgn(" @Some_User-1 ", 500, session).count("[Event") == 2
+    [(url, kwargs)] = session.calls
+    assert url == f"{config.LICHESS_API_URL}/api/games/user/Some_User-1"
+    params = kwargs["params"]
+    assert params["max"] == config.USER_GAMES_MAX  # capped
+    assert params["clocks"] == "true" and params["evals"] == "false"
+    assert params["rated"] == "true" and params["perfType"] == "blitz,rapid"
+    assert kwargs["headers"]["User-Agent"] == config.LICHESS_USER_AGENT
+
+
+@pytest.mark.parametrize(("username", "session", "reason"), [
+    ("a", FakeSession(FakeResponse(200, PGN)), "bad_username"),
+    ("bad name", FakeSession(FakeResponse(200, PGN)), "bad_username"),
+    ("../game", FakeSession(FakeResponse(200, PGN)), "bad_username"),
+    ("nobody", FakeSession(FakeResponse(404)), "user_not_found"),
+    ("busy", FakeSession(FakeResponse(429)), "rate_limited"),
+])
+def test_fetch_user_games_errors(username, session, reason):
+    with pytest.raises(LichessError) as error:
+        fetch_user_games_pgn(username, 10, session)
+    assert error.value.reason == reason

@@ -137,6 +137,10 @@ ANSWERS_PUSH_MINUTES = 10
 LICHESS_API_URL = "https://lichess.org"
 LICHESS_USER_AGENT = "guess-the-elo"
 LICHESS_TIMEOUT_SECONDS = 20
+# User page: how many of the user's latest rated blitz/rapid games to rate (Stockfish takes
+# about a second per game on one core).
+USER_GAMES_DEFAULT = 10
+USER_GAMES_MAX = 30
 
 # Sequence models read at most this many half-moves per game (99% of the games fit; longer
 # games keep their beginning).

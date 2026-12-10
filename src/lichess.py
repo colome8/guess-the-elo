@@ -23,6 +23,8 @@ GAME_EXPORT_PARAMS = {
 }
 
 ERROR_MESSAGES = {
+    "bad_username": "Lichess usernames have 2 to 30 letters, digits, '_' or '-'.",
+    "user_not_found": "Lichess has no user with that name.",
     "bad_input": "Paste a Lichess game link, a game id (8 characters) or the PGN of a game.",
     "not_found": "Lichess has no game with that id.",
     "ongoing": "The game is still being played; try again when it has finished.",
@@ -34,6 +36,7 @@ ERROR_MESSAGES = {
 # (lichess.org/<12 chars>) or by /white, /black.
 _URL_ID = re.compile(r"lichess\.org/([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?![A-Za-z0-9])")
 _BARE_ID = re.compile(r"([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?")
+_USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{1,29}")
 _one_request_at_a_time = threading.Lock()
 
 
@@ -54,14 +57,15 @@ def parse_game_id(text: str) -> str | None:
     return match.group(1) if match else None
 
 
-def fetch_game_pgn(game_id: str, session: requests.Session | None = None) -> str:
-    """The PGN of one finished game, with clocks and the opening name."""
+def _get_pgn(
+    path: str, params: dict, not_found: str, session: requests.Session | None
+) -> str:
     session = session or requests.Session()
     try:
         with _one_request_at_a_time:
             response = session.get(
-                f"{config.LICHESS_API_URL}/game/export/{game_id}",
-                params=GAME_EXPORT_PARAMS,
+                f"{config.LICHESS_API_URL}{path}",
+                params=params,
                 headers={"User-Agent": config.LICHESS_USER_AGENT,
                          "Accept": "application/x-chess-pgn"},
                 timeout=config.LICHESS_TIMEOUT_SECONDS,
@@ -71,10 +75,15 @@ def fetch_game_pgn(game_id: str, session: requests.Session | None = None) -> str
     if response.status_code == 429:
         raise LichessError("rate_limited")
     if response.status_code == 404:
-        raise LichessError("not_found")
+        raise LichessError(not_found)
     if not response.ok:
         raise LichessError("unavailable")
-    pgn = response.text
+    return response.text
+
+
+def fetch_game_pgn(game_id: str, session: requests.Session | None = None) -> str:
+    """The PGN of one finished game, with clocks and the opening name."""
+    pgn = _get_pgn(f"/game/export/{game_id}", GAME_EXPORT_PARAMS, "not_found", session)
     if '[Result "*"]' in pgn:
         raise LichessError("ongoing")
     return pgn
@@ -88,3 +97,31 @@ def pgn_from_input(text: str, session: requests.Session | None = None) -> str:
     if game_id is None:
         raise LichessError("bad_input")
     return fetch_game_pgn(game_id, session)
+
+
+def user_games_params(max_games: int) -> dict:
+    """The user's latest finished rated blitz and rapid games, newest first, with clocks.
+
+    Clocks and the opening are off by default on this endpoint, so they are asked for.
+    """
+    return {
+        "max": max_games,
+        "rated": "true",
+        "perfType": ",".join(config.ALLOWED_SPEEDS),
+        "finished": "true",
+        "sort": "dateDesc",
+        **GAME_EXPORT_PARAMS,
+    }
+
+
+def fetch_user_games_pgn(
+    username: str, max_games: int = config.USER_GAMES_DEFAULT,
+    session: requests.Session | None = None,
+) -> str:
+    """The PGN of a user's latest rated blitz and rapid games (several games, one text)."""
+    username = username.strip().lstrip("@")
+    if not _USERNAME.fullmatch(username):
+        raise LichessError("bad_username")
+    max_games = max(1, min(max_games, config.USER_GAMES_MAX))
+    return _get_pgn(f"/api/games/user/{username}", user_games_params(max_games),
+                    "user_not_found", session)
