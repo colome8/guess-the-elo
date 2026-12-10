@@ -12,7 +12,7 @@ from src.replay import format_clock, move_list, position_at, san_moves
 APP = Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py"
 
 
-def fake_split(n: int = 40) -> tuple[pl.DataFrame, pl.DataFrame]:
+def fake_split(n: int = 40) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
     """``n`` copies of one real game with ratings in four buckets, and their predictions."""
     games = read_games((Path(__file__).parent / "fixtures" / "sample_games.pgn")
                        .read_text(encoding="utf-8")).games.head(1)
@@ -24,18 +24,19 @@ def fake_split(n: int = 40) -> tuple[pl.DataFrame, pl.DataFrame]:
         [games.select("game_id", color=pl.lit(c, pl.Int8), pred=pl.lit(1500.0),
                       q10=pl.lit(1200.0), q90=pl.lit(1800.0)) for c in (0, 1)]
     )
-    return games, predictions
+    evals = games.select("game_id", evals_cp=pl.int_ranges(0, pl.col("num_plies") + 1) * 10)
+    return games, predictions, evals
 
 
 def test_quiz_games_are_balanced_and_anonymous():
-    games, predictions = fake_split()
-    quiz = quiz_games(games, predictions, "some_model", n=8)
+    games, predictions, evals = fake_split()
+    quiz = quiz_games(games, predictions, evals, "some_model", n=8)
     assert quiz.columns == QUIZ_COLUMNS
     assert not {"game_id", "white_id", "black_id"} & set(quiz.columns)
     assert not set(config.FORBIDDEN_COLUMNS) - set(config.TARGET_COLUMNS) & set(quiz.columns)
     assert quiz["white_elo"].value_counts()["count"].to_list() == [2, 2, 2, 2]
     assert quiz["quiz_id"].to_list() == [f"{i:03d}" for i in range(1, 9)]
-    assert quiz_games(games, predictions, "some_model", n=8).equals(quiz)  # seeded
+    assert quiz_games(games, predictions, evals, "some_model", n=8).equals(quiz)  # seeded
 
 
 def test_scoreboard():
@@ -79,9 +80,9 @@ def test_answer_store(tmp_path):
 def test_guess_page_round(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    games, predictions = fake_split()
+    games, predictions, evals = fake_split()
     quiz_path = tmp_path / "quiz.parquet"
-    quiz_games(games, predictions, "some_model", n=8).write_parquet(quiz_path)
+    quiz_games(games, predictions, evals, "some_model", n=8).write_parquet(quiz_path)
     monkeypatch.setattr(config, "QUIZ_PATH", quiz_path)
     monkeypatch.setattr(config, "ANSWERS_DIR", tmp_path / "answers")
     monkeypatch.setattr(config, "ANSWERS_REPO", None)
@@ -100,3 +101,15 @@ def test_guess_page_round(tmp_path, monkeypatch):
     next_button[0].click().run()
     assert app.session_state.revealed is None
     assert app.session_state.position == 1
+
+
+def test_ending_and_eval_bar():
+    from src.replay import ending, format_eval, white_share
+
+    fools_mate = ["f2f3", "e7e5", "g2g4", "d8h4"]
+    assert ending(fools_mate, "0-1", "Normal") == "Black won by checkmate"
+    assert ending(fools_mate[:2], "1-0", "Normal") == "Black resigned"
+    assert ending(fools_mate[:2], "0-1", "Time forfeit") == "White lost on time"
+    assert ending(fools_mate[:2], "1/2-1/2", "Normal") == "Draw by agreement"
+    assert white_share(0) == 0.5 and white_share(300) > 0.7
+    assert format_eval(-150) == "-1.5" and format_eval(10_000) == "M"

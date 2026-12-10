@@ -11,6 +11,7 @@ from components import game_viewer, rating_chart
 
 from src.answers import AnswerStore
 from src.quiz import COLORS, Scoreboard, load_quiz, make_round
+from src.replay import ending
 
 RATING_RANGE = (400, 3000)
 DEFAULT_GUESS = 1500
@@ -54,7 +55,8 @@ def describe(game: dict) -> str:
     moves = (game["num_plies"] + 1) // 2
     return (
         f"**{game['speed'].capitalize()}** {base}+{game['increment_seconds']} · "
-        f"{game['opening']} · result **{game['result']}** ({game['termination'].lower()}) · "
+        f"{game['opening']} · **{game['result']}**, "
+        f"{ending(game['moves_uci'], game['result'], game['termination']).lower()} · "
         f"{moves} moves"
     )
 
@@ -121,7 +123,8 @@ scoreboard_row(state.scoreboard)
 st.markdown(describe(game))
 board, side = st.columns([5, 4], gap="large")
 with board:
-    game_viewer(list(game["moves_uci"]), list(game["clocks"]), key="quiz")
+    game_viewer(list(game["moves_uci"]), list(game["clocks"]), key="quiz",
+                evals=list(game["engine_cp"]))
 with side:
     if state.revealed is None:
         with st.form("guess"):

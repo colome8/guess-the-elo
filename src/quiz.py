@@ -22,14 +22,18 @@ import polars as pl
 
 from src import config
 from src.data.split import load_split
+from src.features.engine_eval import load_engine_evals
 
 COLORS = {0: "white", 1: "black"}
 GAME_COLUMNS = [
     "speed", "base_seconds", "increment_seconds", "eco", "opening", "result", "termination",
     "num_plies", "moves_uci", "clocks", "white_elo", "black_elo",
 ]
+# Our Stockfish evaluations (one per position, ENGINE_NODES nodes): the model's engine input,
+# shown to the human as an evaluation bar so both play with the same information.
+ENGINE_COLUMN = "engine_cp"
 PREDICTION_COLUMNS = [f"{c}_{v}" for c in COLORS.values() for v in ("pred", "q10", "q90")]
-QUIZ_COLUMNS = ["quiz_id", "model", *GAME_COLUMNS, *PREDICTION_COLUMNS]
+QUIZ_COLUMNS = ["quiz_id", "model", *GAME_COLUMNS, ENGINE_COLUMN, *PREDICTION_COLUMNS]
 
 
 def wide_predictions(predictions: pl.DataFrame) -> pl.DataFrame:
@@ -46,12 +50,15 @@ def wide_predictions(predictions: pl.DataFrame) -> pl.DataFrame:
 def quiz_games(
     games: pl.DataFrame,
     predictions: pl.DataFrame,
+    evals: pl.DataFrame,
     model: str,
     n: int = config.QUIZ_GAMES,
     seed: int = config.SEED,
 ) -> pl.DataFrame:
     """``n`` games spread evenly over the rating buckets, shuffled, without any id."""
-    pool = games.join(wide_predictions(predictions), on="game_id")
+    pool = games.join(wide_predictions(predictions), on="game_id").join(
+        evals.select("game_id", pl.col("evals_cp").alias(ENGINE_COLUMN)), on="game_id"
+    )
     per_bucket = math.ceil(n / pool["rating_bucket"].n_unique())
     picked = (
         pool.sample(fraction=1.0, shuffle=True, seed=seed)
@@ -139,7 +146,8 @@ def main() -> None:
     if args.limit:
         games = games.head(args.limit)
     predictions = pl.read_parquet(config.PREDICTIONS_DIR / f"{args.model}_test.parquet")
-    quiz = quiz_games(games, predictions, args.model, n=args.n)
+    evals = load_engine_evals().filter(pl.col("nodes") == config.ENGINE_NODES)
+    quiz = quiz_games(games, predictions, evals, args.model, n=args.n)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     quiz.write_parquet(args.out)
