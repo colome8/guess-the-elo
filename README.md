@@ -80,11 +80,11 @@ describes a typical Lichess game.
 | LightGBM: + engine move quality | 237 | 303 | 0.66 | 75% | 237 |
 | LightGBM: + engine + game result | 237 | 302 | 0.66 | 76% | 236 |
 | GRU over the moves: clocks, no engine | 232 | 303 | 0.66 | 77% | 231 |
-| Transformer over the moves: clocks, no engine | 245 | 323 | 0.61 | 78% | 248 |
-| Ensemble, no engine (LightGBM + GRU + transformer) | 224 | 290 | 0.69 | 80% | 214 |
+| Transformer (ALiBi) over the moves: clocks, no engine | 234 | 309 | 0.64 | 77% | 238 |
+| Ensemble, no engine (LightGBM + GRU + transformer) | 219 | 285 | 0.70 | 81% | 210 |
 | GRU over the moves: + engine move quality | 206 | 266 | 0.74 | 78% | 210 |
-| Transformer over the moves: + engine move quality | 218 | 285 | 0.70 | 77% | 235 |
-| **Ensemble + engine (LightGBM + GRU + transformer)** | **199** | **257** | **0.75** | **80%** | **204** |
+| Transformer (ALiBi) over the moves: + engine move quality | 207 | 271 | 0.72 | 80% | 223 |
+| **Ensemble + engine (LightGBM + GRU + transformer)** | **194.5** | **253** | **0.76** | **82%** | **201** |
 
 The LightGBM models are quantile regressions (median and 10th/90th percentiles) on one row
 per player, with the opponent's features alongside; hyperparameters are tuned with Optuna
@@ -101,19 +101,25 @@ already beats LightGBM with it. Details:
 [`notebooks/04_sequence_models.ipynb`](notebooks/04_sequence_models.ipynb).
 
 A small transformer (3 layers, 4 attention heads, warmup + cosine learning-rate schedule)
-gets the same inputs but does not beat the GRU on this amount of data; its attention leans
-towards mistakes and the moves that follow them
-([`notebooks/05_transformer.ipynb`](notebooks/05_transformer.ipynb)). Averaging the three
-model families with weights chosen on validation gives the best MAE and the only calibrated
-80% intervals. Two more checks
+gets the same inputs. With learned position vectors it stays behind the GRU (218): the
+position vectors never learn which moves are close. With **ALiBi** relative positions
+(attention scores penalised by distance, a different slope per head) it ties with the GRU
+(207), with heads that specialise in the opponent's replies, the player's own moves and the
+whole game ([`notebooks/05_transformer.ipynb`](notebooks/05_transformer.ipynb)).
+
+The app serves an **ensemble**: LightGBM, the GRU and the ALiBi transformer averaged with
+weights chosen on validation (0.2 / 0.3 / 0.5). It has the best MAE and well-calibrated 80%
+intervals, and costs ~60 ms per game on CPU on top of Stockfish (~0.4 s). The same blend
+without engine inputs (MAE 219) is the fallback when Stockfish is not available. Two more
+checks
 ([`notebooks/06_final_comparison.ipynb`](notebooks/06_final_comparison.ipynb)):
 
 - **Leakage:** with the same games split at random instead of by player, the scores do not
   improve (LightGBM 238, GRU 209), and players with other games in train are not predicted
   better than new ones of the same rating. No model sees player ids, and most players have
   one or two games in the sample.
-- **Moves seen:** on games cut after 10 moves the ensemble's MAE is 238; after 20 moves, 205;
-  the rest of the game brings it down to 187 (games of 80+ half-moves).
+- **Moves seen:** on games cut after 10 moves the ensemble's MAE is 237; after 20 moves, 200;
+  the rest of the game brings it down to 183 (games of 80+ half-moves).
 
 ```bash
 python -m src.data.split                                       # build the split
@@ -127,7 +133,10 @@ python -m src.train --model baseline_mean baseline_linear lgbm_no_engine_tuned \
     lgbm_engine_tuned lgbm_engine_outcome_tuned                 # runs + traces to MLflow
 python -m src.train --model gru_engine gru_engine_reg gru_engine_wide \
     gru_no_engine gru_no_engine_reg                             # ~1 h on an RTX 4060
-python -m src.train --model transformer_engine transformer_engine_cosine     transformer_engine_large transformer_no_engine              # ~1 h 15 min
+python -m src.train --model transformer_engine transformer_engine_cosine \
+    transformer_engine_large transformer_engine_alibi \
+    transformer_no_engine transformer_no_engine_alibi           # ~1 h 45 min
+python -m src.train --model ensemble_engine ensemble_no_engine  # after their members
 python -m src.data.split --random-by-game                       # leakage experiment
 python -m src.train --model lgbm_engine_tuned gru_engine_reg --split random_by_game
 ```
