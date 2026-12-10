@@ -132,6 +132,12 @@ ANSWERS_DIR = Path(os.environ.get("ANSWERS_DIR", DATA_DIR / "answers"))
 ANSWERS_REPO = os.environ.get("ANSWERS_REPO")
 ANSWERS_PUSH_MINUTES = 10
 
+# Lichess API (https://lichess.org/api). Every request must carry a User-Agent naming the
+# application; only one request at a time, and a 429 answer means waiting about a minute.
+LICHESS_API_URL = "https://lichess.org"
+LICHESS_USER_AGENT = "guess-the-elo"
+LICHESS_TIMEOUT_SECONDS = 20
+
 # Sequence models read at most this many half-moves per game (99% of the games fit; longer
 # games keep their beginning).
 SEQ_MAX_PLIES = 160
