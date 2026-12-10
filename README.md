@@ -10,6 +10,8 @@ The served model (an ensemble of LightGBM, a GRU and a transformer over the move
 and Stockfish evaluations) is off by 194.5 rating points on average for players it has never
 seen.
 
+![One round of Guess the Elo: step through a game, guess both ratings, then compare with the model and the actual ratings](docs/figures/app_demo.gif)
+
 ## Data pipeline
 
 Source: the [Lichess open database](https://database.lichess.org/) (CC0). Each monthly file is
