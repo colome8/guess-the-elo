@@ -1,5 +1,7 @@
 # Guess the Elo
 
+[![CI](https://github.com/colome8/guess-the-elo/actions/workflows/ci.yml/badge.svg)](https://github.com/colome8/guess-the-elo/actions/workflows/ci.yml)
+
 Estimate the rating of each player from the moves of a single Lichess game.
 
 **Live demo: [guess-the-elo.streamlit.app](https://guess-the-elo.streamlit.app/)**: play
