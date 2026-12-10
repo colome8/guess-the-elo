@@ -32,6 +32,10 @@ export_secrets()
 
 st.set_page_config(page_title="Guess the Elo", page_icon="♟", layout="wide")
 
+from components import mobile_styles  # noqa: E402  (after set_page_config)
+
+mobile_styles()
+
 pages = [
     st.Page("views/guess.py", title="Guess the Elo", icon="🎯", url_path="guess", default=True),
     st.Page("views/analyze.py", title="Analyze a game", icon="🔍", url_path="analyze"),

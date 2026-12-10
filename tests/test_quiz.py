@@ -89,7 +89,7 @@ def test_guess_page_round(tmp_path, monkeypatch):
 
     app = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not app.exception
-    app.slider(key="guess_white").set_value(1000)
+    app.number_input(key="guess_white").set_value(1000)
     app.button[-1].click().run()  # the form's "Reveal" button is the last one
     assert not app.exception
     assert len(app.session_state.scoreboard.rounds) == 1

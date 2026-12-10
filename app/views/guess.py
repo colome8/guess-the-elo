@@ -15,6 +15,7 @@ from src.replay import ending
 
 RATING_RANGE = (400, 3000)
 DEFAULT_GUESS = 1500
+GUESS_STEP = 50
 
 
 @st.cache_data
@@ -64,7 +65,7 @@ def describe(game: dict) -> str:
 def scoreboard_row(scoreboard: Scoreboard) -> None:
     played = len(scoreboard.rounds)
     human, model = scoreboard.human_mae(), scoreboard.model_mae()
-    columns = st.columns(4)
+    columns = st.container(key="scoreboard").columns(4)
     columns[0].metric("Games", played)
     columns[1].metric("Your average error", f"{human:.0f}" if played else "–")
     columns[2].metric("Model's average error", f"{model:.0f}" if played else "–")
@@ -97,8 +98,8 @@ def reveal(round_, game: dict) -> None:
             "Actual": rows["true"].to_numpy(),
             "Your guess": rows["guess"].to_numpy(),
             "Model": rows["pred"].round().astype(int).to_numpy(),
-            "Model 80% interval": [f"{lo:.0f}–{hi:.0f}" for lo, hi in zip(rows["q10"],
-                                                                        rows["q90"], strict=True)],
+            "80% range": [f"{lo:.0f}–{hi:.0f}" for lo, hi in zip(rows["q10"], rows["q90"],
+                                                                strict=True)],
         },
         index=pd.Index(rows["player"], name=None),
     )
@@ -132,8 +133,9 @@ with side:
             guesses = {}
             for color in COLORS.values():
                 state.setdefault(f"guess_{color}", DEFAULT_GUESS)
-                guesses[color] = st.slider(color.capitalize(), *RATING_RANGE, step=25,
-                                           key=f"guess_{color}")
+                # A number box with -/+ is easier than a slider on a phone, and can be typed.
+                guesses[color] = st.number_input(color.capitalize(), *RATING_RANGE,
+                                                 step=GUESS_STEP, key=f"guess_{color}")
             if st.form_submit_button("Reveal", type="primary"):
                 round_ = make_round(game, guesses["white"], guesses["black"])
                 state.scoreboard.add(round_)

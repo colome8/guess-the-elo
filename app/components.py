@@ -24,6 +24,33 @@ MODEL_COLOR = "#00b894"
 INK = "#1f2328"
 
 
+# Phone layout (Streamlit stacks columns below 640px). Desktop is left untouched.
+MOBILE_CSS = """
+<style>
+@media (max-width: 640px) {
+  [data-testid="stMainBlockContainer"] { padding-top: 2.5rem; }
+  h1 { font-size: 2rem !important; }
+  /* Scoreboards: a 2x2 grid of small numbers instead of four stacked rows. */
+  .st-key-scoreboard [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important; gap: 0.5rem 1rem !important;
+  }
+  .st-key-scoreboard [data-testid="stColumn"] {
+    flex: 1 1 calc(50% - 1rem) !important; min-width: calc(50% - 1rem) !important;
+  }
+  .st-key-scoreboard [data-testid="stMetricValue"] { font-size: 1.5rem; }
+  .st-key-scoreboard [data-testid="stMetricLabel"] p { font-size: 0.8rem; }
+  /* Chart and table toolbars sit on top of the content on touch screens. */
+  [data-testid="stElementToolbar"] { display: none; }
+}
+</style>
+"""
+
+
+def mobile_styles() -> None:
+    """Add the phone layout rules to the page (call once per run, before the page)."""
+    st.html(MOBILE_CSS)
+
+
 def _set_ply(key: str, value: int) -> None:
     st.session_state[key] = value
 
@@ -87,11 +114,12 @@ def game_viewer(
     st.image(board)
     st.markdown(f"**{bottom}** · {format_clock(clock[bottom])}")
 
-    buttons = st.columns(4)
+    # A horizontal container keeps the four buttons in one row on phones too (columns stack).
+    buttons = st.container(horizontal=True, wrap=False, gap="small")
     steps = [("⏮", 0), ("◀", max(ply - 1, 0)), ("▶", min(ply + 1, n)), ("⏭", n)]
-    for column, (label, target) in zip(buttons, steps, strict=True):
-        column.button(label, key=f"{key}_{label}", on_click=_set_ply, args=(ply_key, target),
-                      width="stretch")
+    for label, target in steps:
+        buttons.button(label, key=f"{key}_{label}", on_click=_set_ply, args=(ply_key, target),
+                       width="stretch")
     st.slider("Half-move", 0, n, key=ply_key)
 
     with st.expander("Moves", expanded=False):
