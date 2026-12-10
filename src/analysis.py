@@ -10,7 +10,7 @@ import polars as pl
 from src.data.pgn import iter_raw_games
 from src.models.baseline import Model
 from src.models.online import needs_engine
-from src.predict import predict, predict_by_move, read_game
+from src.predict import GAME_SCHEMA, InvalidGame, game_row, predict, predict_by_move, read_game
 
 
 @dataclass
@@ -50,3 +50,90 @@ def analyze(
         estimates=estimates,
         curve=predict_by_move(model, game, evals),
     )
+
+
+USER_TABLE_SCHEMA = {
+    "game_id": pl.String, "date": pl.String, "speed": pl.String, "color": pl.Int8,
+    "opponent": pl.String, "user_result": pl.Float64, "pred": pl.Float64, "q10": pl.Float64,
+    "q90": pl.Float64, "actual": pl.Int64,
+}
+
+
+@dataclass
+class UserAnalysis:
+    username: str
+    games: pl.DataFrame  # one row per rated game: the user's side, estimate and actual rating
+    rejected: dict[str, int]  # reason (predict.REJECT_MESSAGES key) -> number of games
+
+    def summary(self) -> pl.DataFrame:
+        """Per speed: games, mean estimate, mean actual rating and mean absolute error."""
+        return (
+            self.games.group_by("speed")
+            .agg(
+                games=pl.len(),
+                estimate=pl.col("pred").mean(),
+                actual=pl.col("actual").mean(),
+                mean_abs_error=(pl.col("pred") - pl.col("actual")).abs().mean(),
+            )
+            .sort("speed")
+        )
+
+
+def analyze_user(
+    pgn: str,
+    username: str,
+    model: Model,
+    evaluate: Callable[[pl.DataFrame], pl.DataFrame],
+    progress: Callable[[int, int], None] | None = None,
+) -> UserAnalysis:
+    """Rate the user's side of every game of a PGN text (e.g. ``lichess.fetch_user_games_pgn``).
+
+    Games are evaluated one by one so that ``progress(done, total)`` can be reported.
+    """
+    rows, sides, rejected = [], [], {}
+    for raw in iter_raw_games(pgn.splitlines()):
+        headers = raw.headers
+        is_white = headers.get("White", "").lower() == username.lower()
+        is_black = headers.get("Black", "").lower() == username.lower()
+        if not (is_white or is_black):
+            continue
+        try:
+            row = game_row(raw)
+        except InvalidGame as error:
+            rejected[error.reason] = rejected.get(error.reason, 0) + 1
+            continue
+        color = 0 if is_white else 1
+        rows.append(row)
+        sides.append({
+            "game_id": row["game_id"],
+            "color": color,
+            "date": f"{headers.get('UTCDate', '')} {headers.get('UTCTime', '')}".strip(),
+            "opponent": headers.get("Black" if is_white else "White", "?"),
+            "user_result": {"1-0": (1.0, 0.0), "0-1": (0.0, 1.0)}.get(
+                row["result"], (0.5, 0.5))[color],
+            "actual": row["white_elo" if is_white else "black_elo"],
+        })
+    games = pl.DataFrame(rows, schema=GAME_SCHEMA)
+    side_frame = pl.DataFrame(sides, schema={
+        "game_id": pl.String, "color": pl.Int8, "date": pl.String, "opponent": pl.String,
+        "user_result": pl.Float64, "actual": pl.Int64,
+    })
+    if games.is_empty():
+        return UserAnalysis(username, pl.DataFrame(schema=USER_TABLE_SCHEMA), rejected)
+
+    evals = None
+    if needs_engine(model):
+        parts = []
+        for i in range(games.height):
+            parts.append(evaluate(games.slice(i, 1)))
+            if progress:
+                progress(i + 1, games.height)
+        evals = pl.concat(parts)
+    estimates = predict(model, games, evals)
+    table = (
+        side_frame.join(estimates, on=["game_id", "color"])
+        .join(games.select("game_id", "speed"), on="game_id")
+        .select(list(USER_TABLE_SCHEMA))
+        .sort("date", descending=True)
+    )
+    return UserAnalysis(username, table, rejected)

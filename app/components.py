@@ -186,3 +186,36 @@ def curve_chart(
         .mark_rule(color="#8a8f98", strokeWidth=1).encode(x="plies:Q")
     )
     return alt.layer(*layers).properties(height=300)
+
+
+def user_games_chart(games: pd.DataFrame) -> alt.LayerChart:
+    """Each game, oldest to newest: the model's estimate with its 80% interval, and the
+    user's Lichess rating at the time. ``games`` has ``number, date, speed, opponent, pred,
+    q10, q90, actual``."""
+    x = alt.X("number:O", title="Game (oldest → newest)", axis=alt.Axis(labelAngle=0))
+    y_scale = alt.Scale(zero=False)
+    tooltip = [alt.Tooltip("date:N", title="Date"), alt.Tooltip("speed:N", title="Speed"),
+               alt.Tooltip("opponent:N", title="Opponent"),
+               alt.Tooltip("pred:Q", format=".0f", title="Estimate"),
+               alt.Tooltip("q10:Q", format=".0f", title="10%"),
+               alt.Tooltip("q90:Q", format=".0f", title="90%"),
+               alt.Tooltip("actual:Q", title="Lichess rating")]
+    interval = alt.Chart(games).mark_rule(color=MODEL_COLOR, strokeWidth=3, opacity=0.35).encode(
+        x=x, y=alt.Y("q10:Q", title="Rating", scale=y_scale), y2="q90:Q", tooltip=tooltip,
+    )
+    long = games.melt(id_vars=["number", "date", "speed", "opponent", "q10", "q90"],
+                      value_vars=["pred", "actual"], var_name="what", value_name="rating")
+    long["label"] = long["what"].map({"pred": "Model estimate", "actual": "Lichess rating"})
+    domain = ["Model estimate", "Lichess rating"]
+    points = alt.Chart(long).mark_point(size=90, filled=True, opacity=1, stroke="white",
+                                        strokeWidth=1.5).encode(
+        x=x, y=alt.Y("rating:Q", scale=y_scale),
+        color=alt.Color("label:N", title=None, legend=alt.Legend(orient="top"),
+                        scale=alt.Scale(domain=domain, range=[MODEL_COLOR, INK])),
+        shape=alt.Shape("label:N", scale=alt.Scale(domain=domain,
+                                                   range=["diamond", "circle"])),
+        tooltip=[alt.Tooltip("label:N", title=" "),
+                 alt.Tooltip("rating:Q", format=".0f", title="Rating"),
+                 alt.Tooltip("date:N", title="Date"), alt.Tooltip("opponent:N", title="Opponent")],
+    )
+    return (interval + points).properties(height=320)
