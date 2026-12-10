@@ -139,8 +139,8 @@ def read_game(pgn_text: str) -> pl.DataFrame:
     return pl.DataFrame([game_row(games[0])], schema=GAME_SCHEMA)
 
 
-def stockfish_available(path: Path = config.STOCKFISH_PATH) -> bool:
-    return path.is_file()
+def stockfish_available(path: Path | None = None) -> bool:
+    return (path or config.STOCKFISH_PATH).is_file()
 
 
 def engine_evals(

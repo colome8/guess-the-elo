@@ -3,7 +3,32 @@
     streamlit run app/streamlit_app.py
 """
 
+import os
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+# Hosts that only run this script (Streamlit Community Cloud) do not install the project:
+# make ``import src`` work from the repository root.
+ROOT = str(Path(__file__).resolve().parents[1])
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+
+def export_secrets() -> None:
+    """Streamlit Community Cloud keeps settings in st.secrets; the code reads the environment
+    (MODELS_REPO, ANSWERS_REPO, HF_TOKEN). Runs before any page imports src.config."""
+    try:
+        secrets = dict(st.secrets)
+    except Exception:  # no secrets file: local run
+        return
+    for key, value in secrets.items():
+        if isinstance(value, str):
+            os.environ.setdefault(key, value)
+
+
+export_secrets()
 
 st.set_page_config(page_title="Guess the Elo", page_icon="♟", layout="wide")
 

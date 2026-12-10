@@ -23,3 +23,7 @@ tools/
 
 # Experiment tracking
 mlflow.db
+
+# Secrets (never versioned)
+.env
+.streamlit/secrets.toml

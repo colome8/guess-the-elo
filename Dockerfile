@@ -1,5 +1,6 @@
 # Guess the Elo app: Streamlit + the served models + Stockfish 19, CPU only.
-# Built by Hugging Face Spaces (Docker SDK), or locally:
+# The deployed app runs on Streamlit Community Cloud from requirements.txt; this image is the
+# same app for any Docker host:
 #   docker build -t guess-the-elo .
 #   docker run -p 7860:7860 -e MODELS_REPO=<user>/<models repo> guess-the-elo
 FROM python:3.13-slim
@@ -9,7 +10,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Official Stockfish 19 build, the same version used to compute the training inputs.
+# Official Stockfish 19 build, the same version used to compute the training inputs
+# (same URL and SHA-256 as config.STOCKFISH_URL / STOCKFISH_SHA256).
 ARG STOCKFISH_URL=https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz
 ARG STOCKFISH_SHA256=9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
 RUN curl -fsSL -o /tmp/stockfish.tar.gz "$STOCKFISH_URL" \
@@ -19,7 +21,7 @@ RUN curl -fsSL -o /tmp/stockfish.tar.gz "$STOCKFISH_URL" \
     && rm /tmp/stockfish.tar.gz
 ENV STOCKFISH_PATH=/opt/stockfish/stockfish-linux-x86-64-universal
 
-# Spaces run the container as user 1000.
+# Run as an unprivileged user.
 RUN useradd -m -u 1000 user
 USER user
 ENV HOME=/home/user \
@@ -29,9 +31,8 @@ ENV HOME=/home/user \
 RUN mkdir -p $HOME/app/models $HOME/app/data
 WORKDIR $HOME/app
 
-COPY --chown=user requirements-app.txt .
-RUN pip install --no-cache-dir --user torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir --user -r requirements-app.txt
+COPY --chown=user requirements.txt .
+RUN pip install --no-cache-dir --user -r requirements.txt
 
 COPY --chown=user .streamlit .streamlit
 COPY --chown=user src src

@@ -5,19 +5,15 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 from components import curve_chart, game_viewer
+from serving import served_model
 
 from src import config
 from src.analysis import Analysis, analyze
 from src.lichess import LichessError, pgn_from_input
-from src.predict import InvalidGame, engine_evals, load_served_model, stockfish_available
+from src.predict import InvalidGame, engine_evals, stockfish_available
 from src.replay import ending
 
 PLAYERS = {0: "White", 1: "Black"}
-
-
-@st.cache_resource(show_spinner="Loading the model…")
-def served_model():
-    return load_served_model()
 
 
 @st.cache_data(max_entries=64, show_spinner=False)

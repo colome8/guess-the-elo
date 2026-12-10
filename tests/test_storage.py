@@ -32,14 +32,27 @@ def test_load_model_without_a_models_repo_reads_the_local_folder(tmp_path, monke
     assert storage.load_model("local", tmp_path) == [1, 2]
 
 
-def test_the_space_gets_the_app_and_nothing_private():
+def test_only_the_served_models_and_their_card_are_uploaded():
     sys.path.insert(0, str(ROOT / "deploy"))
     import hf_push
 
-    files = hf_push.space_files()
-    assert {"Dockerfile", "README.md", "requirements-app.txt", "app/streamlit_app.py",
-            "app/assets/quiz_games.parquet", "src/predict.py"} <= set(files)
-    assert all(path.is_file() for path in files.values())
-    assert not any(name.startswith(("data/", "models/", "notebooks/", "tests/", ".claude"))
-                   or name in {"CLAUDE.md", "PLAN.md", "mlflow.db"} for name in files)
-    assert "sdk: docker" in files["README.md"].read_text(encoding="utf-8")
+    assert set(hf_push.model_files()) == {
+        f"{config.MAIN_MODEL}.pkl", f"{config.FALLBACK_MODEL}.pkl", "README.md"}
+
+
+def test_ensure_stockfish_keeps_an_existing_binary(tmp_path):
+    from src.features.engine import ensure_stockfish
+
+    binary = tmp_path / "stockfish"
+    binary.write_bytes(b"binary")
+    assert ensure_stockfish(binary)
+    assert binary.read_bytes() == b"binary"  # not downloaded again
+
+
+def test_requirements_pin_the_versions_the_models_were_pickled_with():
+    import lightgbm
+    import sklearn
+
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert f"lightgbm=={lightgbm.__version__}" in lines
+    assert f"scikit-learn=={sklearn.__version__}" in lines

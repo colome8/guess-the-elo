@@ -6,17 +6,12 @@ import time
 
 import streamlit as st
 from components import user_games_chart
+from serving import served_model
 
 from src import config
 from src.analysis import UserAnalysis, analyze_user
 from src.lichess import LichessError, fetch_user_games_pgn
-from src.predict import REJECT_MESSAGES, engine_evals, load_served_model
-
-
-@st.cache_resource(show_spinner="Loading the model…")
-def served_model():
-    return load_served_model()
-
+from src.predict import REJECT_MESSAGES, engine_evals
 
 CACHE_SECONDS = 600
 CACHE_ENTRIES = 32

@@ -8,7 +8,12 @@ and the same limit must be used for training and for the app.
 
 from __future__ import annotations
 
+import hashlib
 import math
+import platform
+import tarfile
+import tempfile
+import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -19,16 +24,46 @@ from src import config
 from src.data.pgn import MATE_SCORE_CP
 
 
+def ensure_stockfish(path: Path | None = None) -> bool:
+    """Make sure the Stockfish binary exists; on Linux x86-64, download the official build.
+
+    Used by the deployed app, whose host has no Stockfish 19 package. The archive is checked
+    against ``config.STOCKFISH_SHA256`` before anything is extracted. Returns whether the
+    binary is there.
+    """
+    path = path or config.STOCKFISH_PATH
+    if path.is_file():
+        return True
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "AMD64"):
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        archive = Path(folder) / "stockfish.tar.gz"
+        urllib.request.urlretrieve(config.STOCKFISH_URL, archive)  # fixed, trusted URL
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if digest != config.STOCKFISH_SHA256:
+            raise RuntimeError(f"Unexpected Stockfish archive (sha256 {digest})")
+        with tarfile.open(archive) as tar:
+            member = tar.extractfile(config.STOCKFISH_ARCHIVE_MEMBER)
+            if member is None:
+                raise RuntimeError("Stockfish binary not found in the archive")
+            partial = path.with_suffix(".part")
+            partial.write_bytes(member.read())
+    partial.chmod(0o755)
+    partial.replace(path)  # atomic: never a half-written binary at ``path``
+    return True
+
+
 def win_chances(cp: float) -> float:
     """Expected outcome in [-1, 1] for White given an evaluation (Lichess' formula)."""
     return 2 / (1 + math.exp(-0.00368208 * cp)) - 1
 
 
 def open_engine(
-    path: Path = config.STOCKFISH_PATH, hash_mb: int = config.ENGINE_HASH_MB
+    path: Path | None = None, hash_mb: int = config.ENGINE_HASH_MB
 ) -> chess.engine.SimpleEngine:
-    """Start a single-threaded Stockfish process."""
-    engine = chess.engine.SimpleEngine.popen_uci(str(path))
+    """Start a single-threaded Stockfish process (default binary: ``config.STOCKFISH_PATH``)."""
+    engine = chess.engine.SimpleEngine.popen_uci(str(path or config.STOCKFISH_PATH))
     engine.configure({"Threads": 1, "Hash": hash_mb})
     return engine
 

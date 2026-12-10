@@ -90,13 +90,22 @@ SPLIT_TEST_FRACTION = 0.3  # players of the test month who also played earlier -
 SPLIT_VAL_FRACTION = 0.3  # remaining players of the validation month -> validation
 
 # --- Engine (Stockfish) -------------------------------------------------------------------------
-# Path to the Stockfish binary; override with the STOCKFISH_PATH environment variable.
-STOCKFISH_PATH = Path(
-    os.environ.get(
-        "STOCKFISH_PATH",
-        ROOT_DIR / "tools" / "stockfish" / "stockfish" / "stockfish-windows-x86-64-universal.exe",
-    )
+# Official Stockfish 19 build for Linux x86-64, downloaded by the deployed app on first use
+# (features.engine.ensure_stockfish) and checked against its SHA-256. The Dockerfile pins the
+# same file. Training used the Windows build of the same release.
+STOCKFISH_URL = (
+    "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/"
+    "stockfish-linux-x86-64-universal.tar.gz"
 )
+STOCKFISH_SHA256 = "9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f"
+STOCKFISH_ARCHIVE_MEMBER = "stockfish/stockfish-linux-x86-64-universal"
+# Path to the Stockfish binary; override with the STOCKFISH_PATH environment variable.
+_DEFAULT_STOCKFISH = (
+    ROOT_DIR / "tools" / "stockfish" / "stockfish" / "stockfish-windows-x86-64-universal.exe"
+    if os.name == "nt"
+    else Path.home() / ".cache" / "guess-the-elo" / "stockfish-linux-x86-64-universal"
+)
+STOCKFISH_PATH = Path(os.environ.get("STOCKFISH_PATH", _DEFAULT_STOCKFISH))
 ENGINE_HASH_MB = 16
 ENGINE_PROCESSES = max(1, (os.cpu_count() or 2) - 2)  # one single-threaded engine per process
 EVAL_CLIP_CP = 1000  # evaluations are clipped to +-10 pawns before computing move losses
