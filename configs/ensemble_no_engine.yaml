@@ -1,0 +1,6 @@
+model: ensemble
+# Same blend without Stockfish inputs: served when the engine is not available.
+members:
+  - lgbm_no_engine_tuned
+  - gru_no_engine_reg
+  - transformer_no_engine_alibi

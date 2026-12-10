@@ -113,12 +113,13 @@ BLUNDER_THRESHOLD = 0.3
 # --- Models -------------------------------------------------------------------------------------
 # LightGBM threads (0 = all cores). Lower it while Stockfish is using the CPU.
 LGBM_NUM_THREADS = int(os.environ.get("LGBM_NUM_THREADS", "0"))
-# Model served by the app (a config name in configs/, saved as models/<name>.pkl): the GRU
-# over the moves with Stockfish inputs (test MAE 206 vs 237 for the best LightGBM). It
-# needs Stockfish at ENGINE_NODES nodes per position (~0.4 s per game on one core);
-# FALLBACK_MODEL needs no engine (test MAE 232) and is served when Stockfish is missing.
-MAIN_MODEL = "gru_engine_reg"
-FALLBACK_MODEL = "gru_no_engine_reg"
+# Model served by the app (a config name in configs/, saved as models/<name>.pkl): the
+# ensemble of LightGBM, the GRU and the ALiBi transformer, with Stockfish inputs (test MAE
+# 194.5; best single model 205.8). It needs Stockfish at ENGINE_NODES nodes per position
+# (~0.4 s per game on one core; the three models add ~60 ms on CPU). FALLBACK_MODEL is the
+# same blend without engine inputs, served when Stockfish is missing.
+MAIN_MODEL = "ensemble_engine"
+FALLBACK_MODEL = "ensemble_no_engine"
 # Sequence models read at most this many half-moves per game (99% of the games fit; longer
 # games keep their beginning).
 SEQ_MAX_PLIES = 160

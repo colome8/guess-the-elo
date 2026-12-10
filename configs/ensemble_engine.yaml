@@ -1,0 +1,6 @@
+model: ensemble
+# Trained models (configs/), blended with weights chosen on validation (grid step 0.1).
+members:
+  - lgbm_engine_tuned
+  - gru_engine_reg
+  - transformer_engine_alibi

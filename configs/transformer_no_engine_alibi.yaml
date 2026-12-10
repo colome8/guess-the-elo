@@ -1,0 +1,20 @@
+model: transformer
+use_engine: false
+net:
+  emb_dim: 64
+  d_model: 128
+  layers: 3
+  heads: 4
+  ff_dim: 256
+  dropout: 0.1
+  head_hidden: 128
+  positions: alibi
+train:
+  batch_size: 256
+  learning_rate: 0.001
+  weight_decay: 0.01
+  max_epochs: 20
+  patience: 20  # the schedule ends at max_epochs; the best epoch is still kept
+  grad_clip: 1.0
+  lr_schedule: cosine
+  warmup_epochs: 1
