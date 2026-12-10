@@ -28,6 +28,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+app = ["streamlit>=1.50", "huggingface_hub>=0.30"]
 notebooks = ["jupyter>=1.0", "ipykernel>=6.29", "matplotlib>=3.9"]
 
 [tool.setuptools.packages.find]
