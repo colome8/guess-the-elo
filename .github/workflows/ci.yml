@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      # The app's pinned versions (CPU-only torch), then the project's training and dev tools.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      # The same Stockfish 19 build as the app, checked against its SHA-256, so the engine
+      # tests run too. Tests that need the full dataset skip themselves.
+      - name: Cache Stockfish
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/guess-the-elo
+          key: stockfish-${{ hashFiles('src/config.py') }}
+
+      - name: Install Stockfish
+        run: python -c "from src.features.engine import ensure_stockfish; assert ensure_stockfish()"
+
+      - name: Test
+        run: pytest -q -ra
