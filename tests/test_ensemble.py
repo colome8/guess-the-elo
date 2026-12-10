@@ -45,3 +45,30 @@ def test_fit_weights_finds_the_mix_that_cancels_the_errors(games):
     weights, mae = fit_weights([too_low, too_high], games)
     assert weights == (0.5, 0.5)
     assert mae == pytest.approx(0.0)
+
+
+class Fixed:
+    """A stand-in member model that always returns the same predictions."""
+
+    def __init__(self, frame):
+        self.frame = frame
+
+    def predict(self, games):
+        return self.frame
+
+
+def test_ensemble_model_loads_members_fits_weights_and_pickles(games):
+    import pickle
+
+    from src.models.ensemble import EnsembleModel
+
+    members = {"low": Fixed(predictions([900, 1100, 1900, 1700])),
+               "high": Fixed(predictions([1100, 1300, 2100, 1900]))}
+    model = EnsembleModel(["low", "high"], loader=members.__getitem__).fit(games, val=games)
+    assert model.describe() == {"weights": {"low": 0.5, "high": 0.5}, "val_mae": 0.0}
+    restored = pickle.loads(pickle.dumps(model))
+    assert not hasattr(restored, "loader")
+    assert restored.predict(games).sort("game_id", "color")["pred"].to_list() == [
+        1000, 1200, 2000, 1800]
+    with pytest.raises(ValueError):
+        EnsembleModel(["low"], loader=members.__getitem__).fit(games)

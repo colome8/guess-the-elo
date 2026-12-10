@@ -10,11 +10,12 @@ never used to choose them.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import polars as pl
 
 from src.evaluate import evaluate
+from src.models.baseline import Model
 
 KEYS = ["game_id", "color"]
 COLUMNS = ["q10", "pred", "q90"]
@@ -52,3 +53,41 @@ def fit_weights(
               for w in weight_grid(len(predictions), step)}
     best = min(scores, key=scores.get)
     return best, scores[best]
+
+
+class EnsembleModel:
+    """A blend of already trained models, behind the usual ``fit``/``predict`` interface.
+
+    ``fit`` does not train the members (each one is trained and saved on its own); it loads
+    them by config name with ``loader`` and chooses the weights on ``val``. The fitted
+    ensemble keeps the member models inside, so one pickle is enough to serve it.
+    """
+
+    def __init__(
+        self, members: Sequence[str], loader: Callable[[str], Model], step: float = 0.1
+    ) -> None:
+        self.members = list(members)
+        self.loader = loader
+        self.step = step
+
+    def fit(self, games: pl.DataFrame, val: pl.DataFrame | None = None) -> EnsembleModel:
+        if val is None:
+            raise ValueError("the ensemble weights are chosen on validation games")
+        self.models_ = {name: self.loader(name) for name in self.members}
+        val_predictions = [model.predict(val) for model in self.models_.values()]
+        self.weights_, self.val_mae_ = fit_weights(val_predictions, val, self.step)
+        return self
+
+    def predict(self, games: pl.DataFrame) -> pl.DataFrame:
+        return blend([model.predict(games) for model in self.models_.values()], self.weights_)
+
+    def describe(self) -> dict:
+        return {
+            "weights": dict(zip(self.members, self.weights_, strict=True)),
+            "val_mae": self.val_mae_,
+        }
+
+    def __getstate__(self) -> dict:
+        state = self.__dict__.copy()
+        state.pop("loader", None)  # only needed to fit; often a function of the train script
+        return state

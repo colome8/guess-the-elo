@@ -34,6 +34,7 @@ from src import config
 from src.data.split import load_split
 from src.evaluate import error_by_bucket, evaluate
 from src.models.baseline import LinearBaseline, MeanBaseline, Model
+from src.models.ensemble import EnsembleModel
 from src.models.gru import GruNet
 from src.models.lgbm import LgbmModel
 from src.models.sequence import SequenceModel
@@ -54,6 +55,8 @@ BUILDERS: dict[str, Callable[[dict], Model]] = {
     "transformer": lambda params: SequenceModel(
         TransformerNet, params.get("use_engine", True), params.get("net"), params.get("train")
     ),
+    # Members are loaded from models/ (train them first); weights are chosen on validation.
+    "ensemble": lambda params: EnsembleModel(params["members"], loader=load_model),
 }
 
 
