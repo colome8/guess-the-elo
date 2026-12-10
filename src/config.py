@@ -147,7 +147,7 @@ ANSWERS_PUSH_MINUTES = 10
 # Lichess API (https://lichess.org/api). Every request must carry a User-Agent naming the
 # application; only one request at a time, and a 429 answer means waiting about a minute.
 LICHESS_API_URL = "https://lichess.org"
-LICHESS_USER_AGENT = "guess-the-elo"
+LICHESS_USER_AGENT = "guess-the-elo (https://guess-the-elo.streamlit.app)"
 LICHESS_TIMEOUT_SECONDS = 20
 # User page: how many of the user's latest rated blitz/rapid games to rate (Stockfish takes
 # about a second per game on one core).

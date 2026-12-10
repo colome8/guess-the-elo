@@ -2,7 +2,11 @@
 
 Estimate the rating of each player from the moves of a single Lichess game.
 
-> Work in progress.
+**Live demo: [guess-the-elo.streamlit.app](https://guess-the-elo.streamlit.app/)**: play
+"Guess the Elo" against the model, analyze any Lichess game, or rate a player's latest games.
+The served model (an ensemble of LightGBM, a GRU and a transformer over the moves, the clocks
+and Stockfish evaluations) is off by 194.5 rating points on average for players it has never
+seen.
 
 ## Data pipeline
 
@@ -145,3 +149,40 @@ Runs and traces go to `http://localhost:5000`, experiment `1` by default; the st
 `MLFLOW_TRACKING_URI` and `MLFLOW_EXPERIMENT_ID` environment variables override them. Each
 model produces a trace (`train_model` → `fit`, `evaluate_val`, `evaluate_test`) linked to
 its run, with the learned parameters and the metrics of every step.
+
+## App
+
+[`app/`](app/) is a Streamlit app with three pages:
+
+- **Guess the Elo**: 300 test games (players never seen in training), drawn evenly from 600
+  to 2800, with the ensemble's saved test predictions. You step through the game with the
+  clocks and a Stockfish evaluation bar (the same engine input the model gets), guess both
+  ratings, and see how close you and the model were. Answers are stored without personal
+  data (a random session id and the numbers) in a private Hugging Face dataset.
+- **Analyze a game**: paste a Lichess link or a PGN. The game is checked against the training
+  filters, Stockfish 19 evaluates every position at 5,000 nodes (as in training), and the
+  page shows each player's estimate with its 80% interval and how it changes half-move by
+  half-move.
+- **Rate a player**: the latest rated blitz and rapid games of a Lichess user, each rated on
+  its own and compared with the rating the player had then.
+
+Games come from the [Lichess API](https://lichess.org/api) (one request at a time, a
+`User-Agent` naming the app, clocks on, Lichess's own evaluations never requested).
+
+**Deployment.** The app runs on Streamlit Community Cloud from `requirements.txt` (versions
+pinned to those the models were pickled with, CPU-only PyTorch). The served models live in a
+Hugging Face model repo and are downloaded at startup (`MODELS_REPO`); the official Stockfish
+19 Linux build is downloaded on first use and checked against its SHA-256. The same app is
+packaged as a [`Dockerfile`](Dockerfile) for any Docker host. It needs ~700 MB of RAM.
+
+**Limits.** The model was trained on blitz and rapid games between players rated 600–2800,
+so it cannot estimate beyond that range (a 3,000+ player comes out around 2,200), and other
+time controls and variants are rejected. One game is a noisy sample: a single blunder can
+move an estimate by hundreds of points, so the average over several games is steadier.
+
+```bash
+pip install -e ".[app]"
+python -m src.quiz                      # bundle the quiz games (needs the test predictions)
+streamlit run app/streamlit_app.py      # uses models/ and tools/stockfish/ locally
+python deploy/hf_push.py --repo <user>/guess-the-elo-models    # publish the served models
+```
