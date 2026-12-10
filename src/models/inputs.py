@@ -39,6 +39,13 @@ def targets(games: pl.DataFrame) -> np.ndarray:
     return games.select(config.TARGET_COLUMNS).to_numpy().astype(float)
 
 
+def player_keys(games: pl.DataFrame) -> pl.DataFrame:
+    """One row per player of every game: ``game_id, color`` (0 White, 1 Black). No ratings."""
+    return pl.concat(
+        [games.select("game_id", color=pl.lit(color, pl.Int8)) for color in (0, 1)]
+    )
+
+
 def player_targets(games: pl.DataFrame) -> pl.DataFrame:
     """True rating of every player, one row each: ``game_id, color (0 White, 1 Black), elo``."""
     return pl.concat(

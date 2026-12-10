@@ -28,7 +28,7 @@ from src.features.build import (
     load_player_features,
     parts_for,
 )
-from src.models.inputs import model_inputs, player_targets
+from src.models.inputs import model_inputs, player_keys, player_targets
 
 QUANTILES = (0.1, 0.5, 0.9)
 FIXED_PARAMS = {
@@ -66,10 +66,14 @@ class LgbmModel:
         self.feature_loader = feature_loader
 
     # -- data ---------------------------------------------------------------------------------
-    def rows(self, games: pl.DataFrame) -> pl.DataFrame:
-        """Player rows of ``games``: keys, true rating and feature columns."""
+    def rows(self, games: pl.DataFrame, with_targets: bool = True) -> pl.DataFrame:
+        """Player rows of ``games``: keys, true rating (if ``with_targets``) and features.
+
+        Prediction does not need the ratings, so games without them (the app) work too.
+        """
         parts = parts_for(self.groups)
-        rows = player_targets(games).join(self.feature_loader(parts), on=KEYS, how="left")
+        keys = player_targets(games) if with_targets else player_keys(games)
+        rows = keys.join(self.feature_loader(parts), on=KEYS, how="left")
         sentinels = [pl.col(PART_SENTINELS[part]).is_null() for part in parts]
         missing = rows.filter(pl.any_horizontal(sentinels)).height
         if missing:
@@ -123,7 +127,7 @@ class LgbmModel:
         )
 
     def predict(self, games: pl.DataFrame) -> pl.DataFrame:
-        return self.predict_rows(self.rows(games))
+        return self.predict_rows(self.rows(games, with_targets=False))
 
     def describe(self) -> dict:
         """Number of trees per quantile and the most important features of the median."""

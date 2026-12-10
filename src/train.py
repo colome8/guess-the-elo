@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import pickle
 import sys
 import tempfile
 from collections.abc import Callable
@@ -38,6 +37,7 @@ from src.models.ensemble import EnsembleModel
 from src.models.gru import GruNet
 from src.models.lgbm import LgbmModel
 from src.models.sequence import SequenceModel
+from src.models.storage import load_model, save_model
 from src.models.transformer import TransformerNet
 
 BUILDERS: dict[str, Callable[[dict], Model]] = {
@@ -160,20 +160,6 @@ def epoch_metrics(row: dict) -> dict[str, float]:
     the validation MAE of the model that was kept.
     """
     return {f"epoch_{k}": v for k, v in row.items() if k != "epoch"}
-
-
-def save_model(name: str, model: Model) -> Path:
-    """Pickle the fitted model to ``models/<name>.pkl`` (not versioned)."""
-    config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    path = config.MODELS_DIR / f"{name}.pkl"
-    with path.open("wb") as file:
-        pickle.dump(model, file)
-    return path
-
-
-def load_model(name: str) -> Model:
-    with (config.MODELS_DIR / f"{name}.pkl").open("rb") as file:
-        return pickle.load(file)  # only our own files, written by save_model
 
 
 def save_predictions(name: str, results: dict[str, dict]) -> None:
