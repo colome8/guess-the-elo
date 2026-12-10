@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+models/
+mlruns/
+mlflow.db
+notebooks/
+docs/
+tools/
+tests/
+.git/
+.claude/
+CLAUDE.md
+PLAN.md

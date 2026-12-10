@@ -16,6 +16,9 @@ PROCESSED_DIR = DATA_DIR / "processed"
 INTERIM_DIR = DATA_DIR / "interim"
 FIGURES_DIR = ROOT_DIR / "docs" / "figures"
 MODELS_DIR = ROOT_DIR / "models"
+# Hugging Face model repo holding the served models (models/ is not versioned). When set, a
+# missing models/<name>.pkl is downloaded from it, e.g. MODELS_REPO=<user>/guess-the-elo-models.
+MODELS_REPO = os.environ.get("MODELS_REPO")
 SPLITS_PATH = PROCESSED_DIR / "splits.parquet"
 # Leakage experiment only (PLAN 5.2): the same games and set sizes, assigned at random by
 # game, so the same player can be in train and test. Never used to choose a model.
